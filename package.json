@@ -6,7 +6,7 @@
   "type": "module",
   "description": "用于开发和调试 Ribbon 扩展点的精简 VSCodium 构建",
   "scripts": {
-    "start": "node packages/vscode/scripts/start.ts",
+    "start": "node packages/vscode/scripts/start.mts",
     "docs:dev": "vitepress dev docs",
     "docs:build": "vitepress build docs",
     "docs:preview": "vitepress preview docs",
