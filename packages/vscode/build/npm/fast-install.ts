@@ -4,7 +4,7 @@
  *--------------------------------------------------------------------------------------------*/
 
 import { execFileSync } from 'child_process';
-import { installDependencies, readNativeConfig } from './pnpm.ts';
+import { installDependencies, nodeGyp, readNativeConfig } from './pnpm.ts';
 import path from 'node:path';
 import { ensureElectronTypes } from './electronTypes.ts';
 import { root, isUpToDate, forceInstallMessage } from './installStateHash.ts';
@@ -27,7 +27,7 @@ execFileSync(process.execPath, ['build/npm/preinstall.ts'], { cwd: root, stdio: 
 const nativeEnv = {
 	...env,
 	...readNativeConfig(path.join(root, '.npmrc')),
-	npm_config_node_gyp: path.join(root, 'build', 'npm', 'gyp', 'node_modules', 'node-gyp', 'bin', 'node-gyp.js'),
+	npm_config_node_gyp: nodeGyp,
 };
 installDependencies(root, nativeEnv, true);
 execFileSync(process.execPath, ['build/npm/postinstall.ts'], { cwd: root, stdio: 'inherit', env });

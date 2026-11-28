@@ -9,6 +9,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 
 export const pnpm = 'pnpm';
+export const nodeGyp = path.join(import.meta.dirname, 'gyp', 'node_modules', 'node-gyp', 'bin', 'node-gyp.js');
 const allowedBuilds = [
 	'@azure/msal-node-extensions', '@azure/msal-node-runtime', '@parcel/watcher',
 	'@playwright/browser-chromium', '@vscode/deviceid', '@vscode/fs-copyfile',

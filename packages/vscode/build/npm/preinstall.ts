@@ -8,7 +8,7 @@ import * as child_process from 'child_process';
 import * as os from 'os';
 import { isUpToDate, forceInstallMessage } from './installStateHash.ts';
 import { isCloudSandbox } from './cloudSandbox.ts';
-import { installDependencies } from './pnpm.ts';
+import { installDependencies, nodeGyp } from './pnpm.ts';
 
 if (!process.env['VSCODE_SKIP_NODE_VERSION_CHECK']) {
 	// Get the running Node.js version
@@ -114,22 +114,17 @@ function hasSupportedVisualStudioVersion() {
 function installHeaders() {
 	installDependencies(path.join(import.meta.dirname, 'gyp'));
 
-	// Use the workspace's pinned node-gyp after installing it.
-	const node_gyp = process.platform === 'win32'
-		? path.join(import.meta.dirname, 'gyp', 'node_modules', '.bin', 'node-gyp.cmd')
-		: path.join(import.meta.dirname, 'gyp', 'node_modules', '.bin', 'node-gyp');
-
 	const local = getHeaderInfo(path.join(import.meta.dirname, '..', '..', '.npmrc'));
 	const remote = getHeaderInfo(path.join(import.meta.dirname, '..', '..', 'remote', '.npmrc'));
 
 	if (local !== undefined) {
 		// Both disturl and target come from a file checked into our repository
-		child_process.execFileSync(node_gyp, ['install', '--dist-url', local.disturl, local.target], { shell: true });
+		child_process.execFileSync(process.execPath, [nodeGyp, 'install', '--dist-url', local.disturl, local.target]);
 	}
 
 	if (remote !== undefined) {
 		// Both disturl and target come from a file checked into our repository
-		child_process.execFileSync(node_gyp, ['install', '--dist-url', remote.disturl, remote.target], { shell: true });
+		child_process.execFileSync(process.execPath, [nodeGyp, 'install', '--dist-url', remote.disturl, remote.target]);
 	}
 
 	// Overlay any custom headers shipped in build/npm/gyp/custom-headers on top of

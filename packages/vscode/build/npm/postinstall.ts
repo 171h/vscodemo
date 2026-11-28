@@ -12,7 +12,7 @@ import { root, stateFile, stateContentsFile, computeState, computeContents, isUp
 import { ensureElectronTypes } from './electronTypes.ts';
 import { finishCloudSandbox } from './cloudSandbox.ts';
 
-import { installArgs, pnpm, readNativeConfig } from './pnpm.ts';
+import { installArgs, nodeGyp, pnpm, readNativeConfig } from './pnpm.ts';
 const rootNpmrcConfigKeys = getNpmrcConfigKeys(path.join(root, '.npmrc'));
 
 function log(dir: string, message: string) {
@@ -108,11 +108,8 @@ async function pnpmInstallAsync(dir: string, opts?: child_process.SpawnOptions):
 function setNpmrcConfig(dir: string, env: NodeJS.ProcessEnv) {
 	Object.assign(env, readNativeConfig(path.join(root, dir, '.npmrc')));
 
-	// Use our bundled node-gyp version
-	env['npm_config_node_gyp'] =
-		process.platform === 'win32'
-			? path.join(import.meta.dirname, 'gyp', 'node_modules', '.bin', 'node-gyp.cmd')
-			: path.join(import.meta.dirname, 'gyp', 'node_modules', '.bin', 'node-gyp');
+	// pnpm runs this entry point with Node.js.
+	env['npm_config_node_gyp'] = nodeGyp;
 
 	// Force node-gyp to use process.config on macOS
 	// which defines clang variable as expected. Otherwise we
