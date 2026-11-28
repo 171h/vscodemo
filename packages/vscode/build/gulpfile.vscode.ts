@@ -288,6 +288,7 @@ function packageTask(platform: string, arch: string, sourceFolderName: string, d
 				// real files under `node_modules`. Keep them duplicated out of the archive.
 				'node_modules/@vscode/sandbox-runtime/**', // includes its nested `commander`
 				'node_modules/@pondwader/socks5-server/**',
+				'node_modules/semver/**',
 				'node_modules/shell-quote/**',
 				'node_modules/zod/**'
 			], 'node_modules.asar'));
