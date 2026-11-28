@@ -11,7 +11,7 @@
 
 ## 源码导入与迁移
 
-VS Code 和 VSCodium 分别以版本锁指定的源码树首次提交。通用、稳定版 Windows、macOS、Linux、Alpine 和 s390x 的适用改动，以及 VSCodemo 的五个补丁均有独立提交。对应的来源记录在提交正文中。原有 `.patch.no` 文件在锁定发行中处于停用状态，Insider 和补丁维护助手属于已移除的上游工作流。Linux 客户端打包通过 `VSCODE_SKIP_REMOTE_DEPENDENCIES` 跳过远程依赖。
+VS Code 和 VSCodium 分别按版本锁导入源码并首次提交。VS Code 导入排除了 Copilot 模拟测试的 98 个 SQLite 缓存，迁移后的宿主及构建不使用这些缓存。通用、稳定版 Windows、macOS、Linux、Alpine 和 s390x 的适用改动，以及 VSCodemo 的五个补丁均有独立提交。对应的来源记录在提交正文中。原有 `.patch.no` 文件在锁定发行中处于停用状态，Insider 和补丁维护助手属于已移除的上游工作流。Linux 客户端打包通过 `VSCODE_SKIP_REMOTE_DEPENDENCIES` 跳过远程依赖。
 
 Ribbon 变更后在开发宿主验证贡献声明、命令参数、窗口缩放、布局恢复和菜单失焦。按影响核对浅色、深色、高对比度和键盘导航。
 
