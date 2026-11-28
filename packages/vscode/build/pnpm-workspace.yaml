@@ -2,3 +2,7 @@ packages: []
 overrides:
   "path-scurry>lru-cache": "11.2.1"
   "yauzl": "^3.3.1"
+
+# 安装由各项目的显式开发或构建入口负责。
+verifyDepsBeforeRun: false
+nodeLinker: hoisted

@@ -23,9 +23,24 @@ fi
 TUNNEL_APPLICATION_NAME="$( node -p "require(\"../product.json\").tunnelApplicationName" )"
 NAME_SHORT="$( node -p "require(\"../product.json\").nameShort" )"
 
-npm pack @vscode/openssl-prebuilt@0.0.11
-mkdir openssl
-tar -xvzf vscode-openssl-prebuilt-0.0.11.tgz --strip-components=1 --directory=openssl
+OPENSSL_ARCHIVE=vscode-openssl-prebuilt-0.0.11.tgz
+curl --fail --silent --show-error --location --retry 3 \
+  https://registry.npmjs.org/@vscode/openssl-prebuilt/-/openssl-prebuilt-0.0.11.tgz -o "$OPENSSL_ARCHIVE"
+node - "$OPENSSL_ARCHIVE" <<'NODE'
+const { createHash } = require('node:crypto');
+const { createReadStream } = require('node:fs');
+const digest = createHash('sha512');
+const archive = createReadStream(process.argv[2]);
+archive.on('data', chunk => digest.update(chunk));
+archive.on('end', () => {
+  if (digest.digest('base64') !== 'rjiSXtuQFN9zvvsUiouSynrK59cXrdQaOY/2D3dk6NWjYoSrI2Q4YfQAYNmNp/YunevGN2tTxQlI7k842HidkA==') {
+    throw new Error('OpenSSL archive integrity mismatch');
+  }
+});
+NODE
+mkdir -p openssl
+tar -xzf "$OPENSSL_ARCHIVE" --strip-components=1 --directory=openssl
+rm "$OPENSSL_ARCHIVE"
 
 if [[ "${OS_NAME}" == "osx" ]]; then
   if [[ "${VSCODE_ARCH}" == "arm64" ]]; then

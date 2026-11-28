@@ -21,7 +21,7 @@ const allowedBuilds = [
 	'windows-foreground-love',
 ];
 
-const deniedBuilds = ['cpu-features', 'es5-ext', 'husky', 'koffi', 'protobufjs', 'ssh2'];
+const deniedBuilds = ['@bazel/concatjs', 'cpu-features', 'es5-ext', 'husky', 'koffi', 'protobufjs', 'ssh2'];
 
 export function installArgs(cwd: string) {
 	return [

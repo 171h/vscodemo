@@ -4,3 +4,7 @@ overrides:
   "kerberos@2.1.1>node-addon-api": "7.1.0"
   "koffi": "3.2.1"
   "yauzl": "^3.3.1"
+
+# 安装由各项目的显式开发或构建入口负责。
+verifyDepsBeforeRun: false
+nodeLinker: hoisted

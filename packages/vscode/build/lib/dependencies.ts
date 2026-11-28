@@ -8,13 +8,34 @@ import path from 'path';
 import cp from 'child_process';
 const root = fs.realpathSync(path.dirname(path.dirname(import.meta.dirname)));
 
+interface PnpmDependencyTree {
+	path?: string;
+	dependencies?: Record<string, PnpmDependencyTree>;
+	optionalDependencies?: Record<string, PnpmDependencyTree>;
+}
+
 function getPnpmProductionDependencies(folder: string): string[] {
 	const directory = fs.realpathSync(folder);
-	const output = cp.execFileSync('pnpm', ['list', '--ignore-workspace', '--prod', '--depth', 'Infinity', '--parseable'], {
-		cwd: directory, encoding: 'utf8', shell: process.platform === 'win32',
+	const output = cp.execFileSync('pnpm', ['list', '--ignore-workspace', '--prod', '--depth', 'Infinity', '--json'], {
+		cwd: directory, encoding: 'utf8', maxBuffer: 16 * 1024 * 1024, shell: process.platform === 'win32',
 	});
-	return output.split(/\r?\n/).filter(Boolean).map(p => path.resolve(p)).filter(p =>
-		path.relative(directory, p).startsWith('node_modules' + path.sep) && fs.existsSync(p));
+	const result = new Set<string>();
+
+	function visit(tree: PnpmDependencyTree) {
+		if (tree.path) {
+			const dependencyPath = path.resolve(tree.path);
+			if (path.relative(directory, dependencyPath).startsWith('node_modules' + path.sep) && fs.existsSync(dependencyPath)) {
+				result.add(dependencyPath);
+			}
+		}
+		for (const child of Object.values({ ...tree.dependencies, ...tree.optionalDependencies })) {
+			visit(child);
+		}
+	}
+	for (const tree of JSON.parse(output) as PnpmDependencyTree[]) {
+		visit(tree);
+	}
+	return [...result];
 }
 
 export function getProductionDependencies(folderPath: string): string[] {
