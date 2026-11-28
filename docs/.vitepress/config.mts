@@ -16,7 +16,17 @@ export default {
           text: '使用指南',
           items: [
             { text: '开发与构建', link: '/guide/' },
-            { text: '扩展贡献 Ribbon', link: '/guide/ribbon-contribution' }
+            { text: '扩展贡献 Ribbon', link: '/guide/ribbon-contribution' },
+            { text: 'AI 协作与交付', link: '/ai/ai-collaboration-playbook' }
+          ]
+        }
+      ],
+      '/ai/': [
+        {
+          text: '开发协作',
+          items: [
+            { text: '开发与构建', link: '/guide/' },
+            { text: 'AI 协作与交付', link: '/ai/ai-collaboration-playbook' }
           ]
         }
       ],

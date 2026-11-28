@@ -22,6 +22,9 @@ docs/.vitepress/cache/
 .omc/
 
 # 日志与临时文件
+/tmp/
+/logs/
+/.cache/
 *.log
 .DS_Store
 Thumbs.db

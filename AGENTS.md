@@ -1,140 +1,65 @@
-# AGENTS.md — AI 开发指南
+# AGENTS.md — VSCodemo AI 开发指南
 
-本文件是 AI 编码代理（Claude Code、Codex 等）在本仓库工作的规则手册。
-人类贡献者同样适用。
+本文件定义 VSCodemo 的仓库级 AI 协作要求与工程约束，进入仓库后先读。协作流程见手册，领域细节见对应指南。Claude、Copilot、Cursor、Codex 等平台专属说明只补充平台所需格式，并引用本文件。
+
+## 文档地图
+
+| 入口 | 何时读 |
+| --- | --- |
+| [AI 协作与交付手册](docs/ai/ai-collaboration-playbook.md) | 接任务、隔离工作区、提交、验证、评审、合并与交付 |
+| [开发与构建](docs/guide/index.md) | 初始化宿主、增量更新或打包 |
+| [扩展贡献 Ribbon](docs/guide/ribbon-contribution.md) | 调整 Ribbon 布局、贡献格式或扩展命令 |
+| [实现记录](docs/implementation/index.md)与[补丁说明](patches/README.md) | 调整核心补丁、核对内部 API 或检查两套基线 |
+| [发布记录](docs/changelog/index.md)与[版本锁](upstream.lock.json) | 升级上游、确认版本或准备发布 |
+| [PR 构建](.github/workflows/pr-build.yml)与[发行构建](.github/workflows/release-vscode.yml) | 核对 PR 产物验证、发行路径与实际 CI 状态 |
 
 ## 协作语言
 
-- AI 代理在本仓库工作时，向用户呈现的思考过程、执行计划、取舍说明、
-  阶段性进展、结果总结与复盘必须使用中文。
-- 代码标识符、命令、日志、错误信息、第三方 API 名称、提交 type/scope
-  等固定格式内容可以保留原文；必要时用中文解释其含义和影响。
+默认使用中文呈现进度、计划、可见分析摘要、评审结果、取舍、交付与复盘。用户明确要求英文时再切换。代码标识符、命令、日志、错误信息、第三方 API 名称与提交 type/scope 保留原文，必要时用中文解释。
 
-## 项目概览
+## 项目边界与分层
 
-本仓库将 [microsoft/vscode](https://github.com/microsoft/vscode) 魔改为 VSCodemo，使用 VSCodium 构建链。核心是五层叠加模型：
+VSCodemo 是基于 VS Code 与 VSCodium 的扩展开发和调试宿主。维护范围包括 Ribbon 扩展点、产品品牌隔离及其构建适配。调试目标扩展由各自的仓库启动，避免 Extension Development Host 同时加载两个副本。
 
-| 层 | 位置 | 职责 |
+| 层 | 权威位置 | 职责 |
 | --- | --- | --- |
-| L4 | `product/` | 品牌与 product.json 覆盖 |
-| L3 | `extensions/` | 自研内置扩展（功能主战场） |
-| L2 | `patches/` + `removals.json` | 手写核心补丁 + 大规模裁剪清单 |
-| L1 | `vscodium/`（submodule） | VSCodium 构建链，锁定 release |
-| L0 | `vscode/`（gitignore） | 上游源码工作副本，**只读、不入库** |
+| L4 | `product/product.override.json` | 品牌与 product.json 覆盖 |
+| L3 | 独立扩展仓库 | 使用公开扩展 API 实现业务功能 |
+| L2 | `patches/` | Ribbon 扩展点、品牌与构建适配 |
+| L1 | `vscodium/` 子模块 | VSCodium 构建链 |
+| L0 | `vscode/` 忽略目录 | 上游源码检出及本地验证工作副本 |
 
-完整计划见文档站（`pnpm docs:dev`），入口 `docs/plan/index.md`。
+1. **上游源码改动只通过可追踪的补丁落地**。实施时优先使用扩展 API，其次使用产品覆盖，必须改核心时优先增加最小注入点，最后才修改核心行为。任何 `vscode/` 工作副本改动都不得直接入库。
+2. **版本以 `upstream.lock.json` 为准**。通过 `bash scripts/upgrade.sh <vscodium-release>` 升级，版本锁、子模块指针和重做的补丁归入同一个 `build(upstream)` 提交。
+3. **裁剪须先做依赖闭包分析并登记**。检查 `MainThread*`、`ExtHost*`、服务注入和静态导入。目前未启用裁剪机制。若恢复裁剪，先恢复清单与生成流程，以 `removals.json` 维护移除项，`patches/generated/` 只由脚本生成。
+4. **维护可追溯记录**。新增或修改手写补丁时更新[实现记录](docs/implementation/index.md)的补丁登记表。上游升级时更新[发布记录](docs/changelog/index.md)。
+5. **保持对扩展开放的契约兼容**。修改 Ribbon 时检查 `contributes.ribbon`、命令参数和已保存布局的兼容性，记录外部可见的变化。补丁中的源码沿用上游命名、NLS、事件及资源释放约定。
 
-## 铁律
+## 补丁与 GitHub Actions
 
-1. **绝不把 `vscode/` 的改动直接入库**。任何对上游源码的修改必须固化为
-   `patches/*.patch`、`extensions/` 扩展或 `removals.json` 清单项。
-2. **版本只认 `upstream.lock.json`**。升级走 `bash scripts/upgrade.sh <tag>`，
-   不要手工改 vscode 检出或 vscodium 子模块的版本。
-3. **`patches/generated/` 禁止手工编辑**——它是 `removals.json` 的自动展开
-   结果，由 `bash scripts/gen-removals-patch.sh` 重新生成。
-4. **实现新功能先走扩展**（代码分离阶梯：扩展 → product.json → 注入点补丁 →
-   行为修改补丁）；**移除既有功能走 `removals.json`**，不写手工补丁。
-5. **登记义务**：新增/修改手写补丁 → `docs/implementation/` 补丁登记表；
-   剥离 contribution → 先做依赖闭包分析并登记；每次升级 → `docs/changelog/`。
-6. 改动 `docs/` 后必须 `pnpm docs:build` 验证通过（含死链检查）。
+开发路径由 `scripts/prepare.sh` 将本仓库补丁应用到干净的 VS Code 检出。发行路径由 `scripts/build.sh` 先应用 VSCodium 官方补丁，再应用同步到 `vscodium/patches/user/` 的本仓库补丁。
 
-## GitHub Actions 稳定性守则
+- 改补丁前检查同一文件是否被 `vscodium/patches/` 或本仓库的发行专用补丁修改。避开官方补丁改写的上下文，必要时提供适用于发行基线的补丁。
+- 按应用顺序在干净 VS Code 和已应用 VSCodium 官方补丁的基线上分别执行 `git apply --check`，并按[手册中的验证要求](docs/ai/ai-collaboration-playbook.md#3-验证提交与推送)选择覆盖实际影响的构建。
+- 清理菜单、contribution 或 import 前，反查整个文件及相关模块中的幸存引用，特别是 StatusBar、QuickAccess 与服务注册。
+- Windows runner 中，多行 Node.js 脚本使用 heredoc/stdin。调用 `pnpm.cmd`、`npm.cmd` 或 `.bat` 时通过 `cmd.exe call` 或现有封装，避免 Windows 进程启动失败。
 
-本仓库的本地开发模式与发行 CI 模式不是同一条补丁应用路径：本地
-`scripts/prepare.sh` 直接把本仓库补丁叠到干净 `vscode/`；GitHub Actions
-中的 `scripts/build.sh` 会先走 VSCodium 构建链，先应用 VSCodium 官方补丁，
-再应用 `patches/user/` 中的本仓库补丁。因此，凡是修改 `patches/`、
-`removals.json`、构建脚本或 code-separation 相关机制，必须提前考虑
-**与 VSCodium 既有改动重复或上下文冲突**的问题。
+## 环境与常用命令
 
-- 新增/修改手写补丁前，先检查同一上游文件是否已被 `vscodium/patches/*.patch`
-  或本仓库 `patches/vscodium/` 触碰；补丁 hunk 的上下文不要锚在 VSCodium
-  已经会改写的相邻行上。必要时提供 `patches/vscodium/` 后置基线版本。
-- 补丁必须同时兼容两种顺序：干净 vscode + 本仓库补丁（开发模式），以及
-  VSCodium 官方补丁 + 本仓库补丁（发行 CI）。不要只用 `prepare.sh` 成功
-  来判断 CI 一定成功。
-- 清理菜单、contribution 或 import 时，不要把“当前 hunk 删除了某个使用点”
-  误判为“全文件不再需要该符号”。删除 import 前必须反查幸存引用；典型风险是
-  某个菜单项被删了，但同文件 StatusBar、QuickAccess、服务注册仍在用同一符号。
-- 修改 `removals.json` 前必须做依赖闭包分析：`MainThread*`/`ExtHost*` 接线、
-  构造器注入的 service contribution、其他 contribution 的静态 import 都可能把
-  被剥离模块重新拉起或导致运行时/编译期缺依赖。
-- Windows Actions 与本机 Git Bash/PowerShell 行为不同。脚本中调用 `node`
-  多行逻辑优先用 heredoc/stdin，不用多行 `node -e`；调用 `pnpm.cmd`、
-  `npm.cmd`、`.bat` 时要通过 `cmd.exe call` 或现有脚本封装，避免 `spawn`
-  在 Windows runner 上失败。
-- 涉及构建链、补丁管道或裁剪的改动，优先运行能覆盖对应路径的最小验证：
-  `git apply --check`、`bash scripts/gen-removals-patch.sh`、`bash scripts/prepare.sh`、
-  `bash scripts/build.sh`（按改动范围选择）。若因环境限制未跑，必须在总结中说明。
+- 在 Windows 上使用 Git Bash 运行 `.sh` 脚本。PowerShell 中显式调用 Git for Windows 的 `bash.exe`，避免命中 WSL 存根。
+- `*.sh` 和 `*.patch` 按 `.gitattributes` 使用 LF。VS Code 开发构建的 Node.js 版本以 `vscode/.nvmrc` 为准，发行 CI 以 `vscodium/.nvmrc` 为准。文档依赖安装使用根 `package.json` 固定的 pnpm 版本。
+- `vscode/` 已应用本项目变更时，按[增量更新流程](docs/guide/index.md#修改后的增量更新)重放。重新准备前，先确认上游检出的未提交改动属于本次任务。
 
-## 提交规范：Conventional Commits v1.0.0
-
-所有 commit 必须遵循 [Conventional Commits v1.0.0](https://www.conventionalcommits.org/en/v1.0.0/)：
-
-```
-<type>(<scope>): <描述>
-
-[正文（可选）：动机与影响]
-
-[脚注（可选）：BREAKING CHANGE: ... / Co-Authored-By: ...]
-```
-
-### type（必选）
-
-| type | 用途 |
+| 命令 | 用途 |
 | --- | --- |
-| `feat` | 新功能（扩展功能、新的裁剪项、新脚本能力） |
-| `fix` | 缺陷修复 |
-| `docs` | 仅文档变更（docs/、README、本文件） |
-| `build` | 构建链与依赖（vscodium 集成、补丁管道、pnpm 依赖） |
-| `chore` | 杂项（不影响源码与文档语义的维护） |
-| `refactor` | 重构（不改行为） |
-| `test` | 测试相关 |
-| `ci` | CI 配置 |
+| `bash scripts/init.sh` | 按版本锁初始化上游源码与子模块 |
+| `bash scripts/prepare.sh` | 叠加本地开发所需的补丁和品牌覆盖 |
+| `bash scripts/update.sh` | 检查本地准备状态后重新应用变更 |
+| `bash scripts/build.sh` | 通过 VSCodium 构建链构建 |
+| `bash scripts/build.sh --assets` | 继续生成安装包和压缩包 |
+| `bash scripts/release.sh` | 生成发布记录、创建 tag 并按发布流程推送 |
+| `pnpm docs:dev` / `pnpm docs:build` | 预览 / 构建并验证文档站 |
 
-### scope（推荐，取本仓库目录/机制名）
+## 指南维护
 
-`extensions`、`patches`、`removals`、`product`、`scripts`、`docs`、`upstream`
-（upstream 专用于版本升级：锁定文件 + 子模块指针变更）。
-
-### 示例
-
-```
-feat(extensions): 新增荷载组合计算面板 magic-load-calc
-feat(removals): 剥离 tasks contribution（闭包分析已登记）
-fix(scripts): init.sh 在 checkout release 后重新暂存子模块 gitlink
-docs(plan): 补充 Panel 隐藏方案的设计取舍
-build(upstream): 升级至 vscode 1.122.0 / vscodium 1.122.03500
-```
-
-### 规则要点
-
-- 破坏性变更：type 后加 `!` 或脚注 `BREAKING CHANGE: <说明>`
-  （本仓库中典型场景：removals.json 清单结构变更、脚本接口变更）。
-- 描述用中文，简洁祈使句；type/scope 用小写英文。
-- 一个 commit 一个逻辑变更；升级 vscode 版本的 lock 文件 + 子模块指针 +
-  重做的补丁应在同一个 `build(upstream)` commit 中。
-- AI 代理提交时必须将用户作为 commit Author；Codex 仅作为 `Co-Authored-By`
-  合作者署名，不得把 Codex 设为主作者。
-- AI 代理提交时保留其署名脚注（如 `Co-Authored-By: Claude ...`）。
-
-## 环境注意事项
-
-- 脚本必须在 **Git Bash** 中运行。PowerShell 里的 `bash` 是未装发行版的
-  WSL 存根，会输出乱码报错——不要用。
-- `*.sh` / `*.patch` 强制 LF（`.gitattributes` 已配置），不要改成 CRLF。
-- 构建 vscode 用的 Node 版本以 `vscode/.nvmrc` 为准（本机用 nvm4w 切换），
-  文档站任意 Node ≥ 18 即可。
-- `vscode/` 检出弄脏后重置：`git -C vscode checkout . && git -C vscode clean -fd`。
-
-## 常用命令
-
-| 命令 | 作用 |
-| --- | --- |
-| `bash scripts/init.sh` | 拉起 vscodium 子模块 + 按锁定 commit 检出 vscode |
-| `bash scripts/prepare.sh` | 开发模式叠加：补丁 + 裁剪 + 扩展 + 品牌 |
-| `bash scripts/gen-removals-patch.sh` | 从 removals.json 重新生成裁剪补丁 |
-| `bash scripts/build.sh` | VSCodium 链发行构建 |
-| `bash scripts/release.sh` | 发布新版本：创建 tag + 生成 changelog + 推送 |
-| `bash scripts/upgrade.sh <tag>` | 升级上游版本（预检 + 再生成） |
-| `pnpm docs:build` | 构建并校验文档站 |
+仓库级约束放在本文件，协作流程和领域细节各自在文档地图所列入口维护。修改架构、目录、命令、扩展契约、依赖或正式文档路径时，同步更新受影响的指南与链接。
