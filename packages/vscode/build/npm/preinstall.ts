@@ -115,16 +115,14 @@ function installHeaders() {
 	installDependencies(path.join(import.meta.dirname, 'gyp'));
 
 	const local = getHeaderInfo(path.join(import.meta.dirname, '..', '..', '.npmrc'));
+	const build = getHeaderInfo(path.join(import.meta.dirname, '..', '.npmrc'));
 	const remote = getHeaderInfo(path.join(import.meta.dirname, '..', '..', 'remote', '.npmrc'));
 
-	if (local !== undefined) {
-		// Both disturl and target come from a file checked into our repository
-		child_process.execFileSync(process.execPath, [nodeGyp, 'install', '--dist-url', local.disturl, local.target]);
-	}
-
-	if (remote !== undefined) {
-		// Both disturl and target come from a file checked into our repository
-		child_process.execFileSync(process.execPath, [nodeGyp, 'install', '--dist-url', remote.disturl, remote.target]);
+	// Prepare each target before native modules start building in parallel.
+	for (const target of [local, build, remote]) {
+		if (target !== undefined) {
+			child_process.execFileSync(process.execPath, [nodeGyp, 'install', '--ensure', '--dist-url', target.disturl, target.target], { stdio: 'inherit' });
+		}
 	}
 
 	// Overlay any custom headers shipped in build/npm/gyp/custom-headers on top of

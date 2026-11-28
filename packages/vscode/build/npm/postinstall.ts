@@ -37,18 +37,15 @@ function run(command: string, args: string[], opts: child_process.SpawnSyncOptio
 	}
 }
 
-function spawnAsync(command: string, args: string[], opts: child_process.SpawnOptions): Promise<string> {
+function spawnAsync(command: string, args: string[], opts: child_process.SpawnOptions): Promise<void> {
 	return new Promise((resolve, reject) => {
-		const child = child_process.spawn(command, args, { ...opts, stdio: ['ignore', 'pipe', 'pipe'] });
-		let output = '';
-		child.stdout?.on('data', (data: Buffer) => { output += data.toString(); });
-		child.stderr?.on('data', (data: Buffer) => { output += data.toString(); });
+		const child = child_process.spawn(command, args, { ...opts, stdio: ['ignore', 'inherit', 'inherit'] });
 		child.on('error', reject);
-		child.on('close', (code) => {
-			if (code !== 0) {
-				reject(new Error(`Process exited with code: ${code}\n${output}`));
+		child.on('close', (code, signal) => {
+			if (code === 0) {
+				resolve();
 			} else {
-				resolve(output);
+				reject(new Error(`[${opts.cwd}] ${command} exited with ${signal ? `signal ${signal}` : `code ${code}`}`));
 			}
 		});
 	});
@@ -95,12 +92,7 @@ async function pnpmInstallAsync(dir: string, opts?: child_process.SpawnOptions):
 		run('sudo', ['chown', '-R', `${userinfo.uid}:${userinfo.gid}`, `${path.resolve(root, dir)}`], syncOpts);
 	} else {
 		log(dir, 'Installing dependencies...');
-		const output = await spawnAsync(pnpm, installArgs(cwd), finalOpts);
-		if (output.trim()) {
-			for (const line of output.trim().split('\n')) {
-				log(dir, line);
-			}
-		}
+		await spawnAsync(pnpm, installArgs(cwd), finalOpts);
 	}
 	removeParcelWatcherPrebuild(dir);
 }
