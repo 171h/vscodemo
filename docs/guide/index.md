@@ -8,14 +8,14 @@
 git submodule update --init --recursive
 pnpm install --frozen-lockfile
 pnpm dev:install
-pnpm start
+pnpm dev:start
 ```
 
 Node.js 以 `packages/vscode/.nvmrc` 为准，pnpm 版本记录在根 `package.json`。可以用 `corepack enable` 启用 pnpm。Windows 的原生依赖需要 Visual Studio 2022 或 2026 的 C++ 工具链、Windows SDK 和 Python。Linux 需要 C/C++ 工具链、libsecret、X11 和 Kerberos 的开发库。打包 CLI 还需要 Rust。
 
 根目录安装文档和仓库工具。 `pnpm dev:install` 通过各目录提交的 `pnpm-lock.yaml` 安装 VS Code、构建工具、扩展和远程宿主依赖。各目录保留自己的依赖树，以支持 Electron、构建 Node.js 和远程 Node.js 的编译目标。更新依赖后提交相应的 pnpm 锁文件。
 
-`pnpm start` 启动桌面开发宿主，首次启动时会准备 Electron 和编译产物，跳过 Playwright 的测试浏览器下载。运行 `pnpm test:browser` 时会按需安装测试浏览器。需要增量编译时，在另一个终端运行 `pnpm dev:watch`。直接编辑 `packages/vscode` 并提交源码。独立开发的扩展可从各自仓库启动，使用 VSCodemo 作为 Extension Development Host。声明格式见[扩展贡献 Ribbon](./ribbon-contribution.md)。
+`pnpm dev:start` 启动桌面开发宿主，首次启动时会准备 Electron 和编译产物，跳过 Playwright 的测试浏览器下载。运行 `pnpm test:browser` 时会按需安装测试浏览器。需要增量编译时，在另一个终端运行 `pnpm dev:watch`。直接编辑 `packages/vscode` 并提交源码。独立开发的扩展可从各自仓库启动，使用 VSCodemo 作为 Extension Development Host。声明格式见[扩展贡献 Ribbon](./ribbon-contribution.md)。
 
 首次下载 Electron 时，命令会优先使用 `HTTPS_PROXY` 或 `HTTP_PROXY`。Windows 未设置这些变量时会读取系统代理，`NO_PROXY` 仍可指定直连地址。也可通过 `ELECTRON_MIRROR` 使用提供相同发布文件的镜像，构建会校验仓库锁定的 SHA-256 值。
 
@@ -41,10 +41,14 @@ GitHub 认证扩展源码位于 `packages/vscode/extensions/github-authenticatio
 
 | 场景 | 命令 |
 | --- | --- |
-| 启动、安装与监听 | `pnpm start`、`pnpm dev:install`、`pnpm dev:watch`、`pnpm dev:watch-transpile`、`pnpm dev:watch-extensions`、`pnpm dev:watch-web` |
+| 启动、安装与监听 | `pnpm dev:start`、`pnpm dev:install`、`pnpm dev:watch`、`pnpm dev:watch-transpile`、`pnpm dev:watch-extensions`、`pnpm dev:watch-web` |
 | 编译与检查 | `pnpm dev:compile`、`pnpm dev:build-fast`、`pnpm dev:build-extensions`、`pnpm dev:transpile`、`pnpm dev:typecheck`、`pnpm dev:compile-web` |
 | 构建工具 | `pnpm dev:electron`、`pnpm dev:gulp <任务>` |
-| 测试与静态检查 | `pnpm test`、`pnpm test:node`、`pnpm test:browser`、`pnpm test:browser-no-install`、`pnpm test:extension`、`pnpm test:build-scripts`、`pnpm test:smoke`、`pnpm check:hygiene`、`pnpm check:eslint`、`pnpm check:stylelint` |
+| 构建 | `pnpm build`、`pnpm build:prepare`、`pnpm build:assets` |
+| 测试 | `pnpm test`、`pnpm test:node`、`pnpm test:browser`、`pnpm test:browser-no-install`、`pnpm test:extension`、`pnpm test:build-scripts`、`pnpm test:smoke` |
+| 静态检查 | `pnpm check:eslint`、`pnpm check:stylelint`、`pnpm check:hygiene` |
+| 发布 | `pnpm release` |
+| 文档 | `pnpm docs:dev`、`pnpm docs:build`、`pnpm docs:preview` |
 
 参数会转发到工作区脚本，例如 `pnpm test:browser-no-install --browser chromium --runGlob '**/ribbonPart.test.js'`。
 
