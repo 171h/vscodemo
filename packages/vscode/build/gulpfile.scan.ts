@@ -24,6 +24,7 @@ const BUILD_TARGETS = [
 	{ platform: 'linux', arch: 'ppc64le' },
 	{ platform: 'linux', arch: 'riscv64' },
 	{ platform: 'linux', arch: 'loong64' },
+	{ platform: 'linux', arch: 's390x' },
 ];
 
 // The following files do not have PDBs downloaded for them during the download symbols process.

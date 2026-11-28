@@ -53,6 +53,7 @@ const BUILD_TARGETS = [
 	{ platform: 'linux', arch: 'ppc64le' },
 	{ platform: 'linux', arch: 'riscv64' },
 	{ platform: 'linux', arch: 'loong64' },
+	{ platform: 'linux', arch: 's390x' },
 	{ platform: 'alpine', arch: 'arm64' },
 	// legacy: we use to ship only one alpine so it was put in the arch, but now we ship
 	// multiple alpine images and moved to a better model (alpine as the platform)

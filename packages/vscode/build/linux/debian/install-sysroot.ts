@@ -133,6 +133,10 @@ export async function getVSCodeSysroot(arch: DebianArchString, isMusl: boolean =
 			expectedName = `riscv64-linux-gnu${prefix}.tar.gz`;
 			triple = 'riscv64-linux-gnu';
 			break;
+		case 's390x':
+			expectedName = `s390x-linux-gnu${prefix}.tar.gz`;
+			triple = 's390x-linux-gnu';
+			break;
 	}
 	console.log(`Fetching ${expectedName} for ${triple}`);
 	const checksumSha256 = getVSCodeSysrootChecksum(expectedName);
