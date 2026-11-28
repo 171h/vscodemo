@@ -8,19 +8,14 @@
 git submodule update --init --recursive
 pnpm install --frozen-lockfile
 pnpm dev:install
-pnpm dev:watch
+pnpm start
 ```
 
 Node.js 以 `packages/vscode/.nvmrc` 为准，pnpm 版本记录在根 `package.json`。可以用 `corepack enable` 启用 pnpm。Windows 的原生依赖需要 Visual Studio 2022 或 2026 的 C++ 工具链、Windows SDK 和 Python。Linux 需要 C/C++ 工具链、libsecret、X11 和 Kerberos 的开发库。打包 CLI 还需要 Rust。
 
 根目录安装文档和仓库工具。 `pnpm dev:install` 通过各目录提交的 `pnpm-lock.yaml` 安装 VS Code、构建工具、扩展和远程宿主依赖。各目录保留自己的依赖树，以支持 Electron、构建 Node.js 和远程 Node.js 的编译目标。更新依赖后提交相应的 pnpm 锁文件。
 
-在另一个终端进入 `packages/vscode`，然后启动宿主：
-
-- Windows PowerShell 运行 `.\scripts\code.bat`。
-- macOS 和 Linux 运行 `./scripts/code.sh`。
-
-直接编辑 `packages/vscode` 并提交源码。watch 会增量编译。独立开发的扩展可从各自仓库启动，使用 VSCodemo 作为 Extension Development Host。声明格式见[扩展贡献 Ribbon](./ribbon-contribution.md)。
+`pnpm start` 启动桌面开发宿主，首次启动时会准备 Electron 和编译产物。需要增量编译时，在另一个终端运行 `pnpm dev:watch`。直接编辑 `packages/vscode` 并提交源码。独立开发的扩展可从各自仓库启动，使用 VSCodemo 作为 Extension Development Host。声明格式见[扩展贡献 Ribbon](./ribbon-contribution.md)。
 
 ## 客户端宿主的内置扩展
 
@@ -44,7 +39,7 @@ GitHub 认证扩展源码位于 `packages/vscode/extensions/github-authenticatio
 
 | 场景 | 命令 |
 | --- | --- |
-| 安装与监听 | `pnpm dev:install`、`pnpm dev:watch`、`pnpm dev:watch-transpile`、`pnpm dev:watch-extensions`、`pnpm dev:watch-web` |
+| 启动、安装与监听 | `pnpm start`、`pnpm dev:install`、`pnpm dev:watch`、`pnpm dev:watch-transpile`、`pnpm dev:watch-extensions`、`pnpm dev:watch-web` |
 | 编译与检查 | `pnpm dev:compile`、`pnpm dev:build-fast`、`pnpm dev:build-extensions`、`pnpm dev:transpile`、`pnpm dev:typecheck`、`pnpm dev:compile-web` |
 | 构建工具 | `pnpm dev:electron`、`pnpm dev:gulp <任务>` |
 | 测试与静态检查 | `pnpm test`、`pnpm test:node`、`pnpm test:browser`、`pnpm test:browser-no-install`、`pnpm test:extension`、`pnpm test:build-scripts`、`pnpm test:smoke`、`pnpm check:hygiene`、`pnpm check:eslint`、`pnpm check:stylelint` |

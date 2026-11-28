@@ -18,10 +18,10 @@ VSCodemo 是面向扩展开发与调试的 VS Code 宿主，包含 Ribbon 功能
 git submodule update --init --recursive
 pnpm install --frozen-lockfile
 pnpm dev:install
-pnpm dev:watch
+pnpm start
 ```
 
-另开终端进入 `packages/vscode`，在 Windows 运行 `scripts\code.bat`，在 macOS 或 Linux 运行 `./scripts/code.sh`。修改宿主源码后由 watch 增量编译。启动后可直接使用内置的 CloudSolve，也可以从独立仓库启动其他扩展的 Extension Development Host。
+需要增量编译时，另开终端运行 `pnpm dev:watch`。启动后可直接使用内置的 CloudSolve，也可以从独立仓库启动其他扩展的 Extension Development Host。
 
 ## 测试与构建
 
