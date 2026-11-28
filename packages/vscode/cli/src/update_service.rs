@@ -179,6 +179,7 @@ pub enum Platform {
 	LinuxARM32,
 	LinuxARM32Legacy,
 	LinuxPPC64LE,
+	LinuxRISCV64,
 	DarwinX64,
 	DarwinARM64,
 	WindowsX64,
@@ -198,6 +199,7 @@ impl Platform {
 			Platform::LinuxARM32 => "armhf",
 			Platform::LinuxARM32Legacy => "armhf",
 			Platform::LinuxPPC64LE => "ppc64le",
+			Platform::LinuxRISCV64 => "riscv64",
 			Platform::DarwinX64 => "x64",
 			Platform::DarwinARM64 => "arm64",
 			Platform::WindowsX64 => "x64",
@@ -218,6 +220,7 @@ impl Platform {
 			Platform::LinuxARM32 => "linux",
 			Platform::LinuxARM32Legacy => "linux",
 			Platform::LinuxPPC64LE => "linux",
+			Platform::LinuxRISCV64 => "linux",
 			Platform::DarwinX64 => "darwin",
 			Platform::DarwinARM64 => "darwin",
 			Platform::WindowsX64 => "win32",
@@ -248,6 +251,8 @@ impl Platform {
 			Some(Platform::LinuxARM64)
 		} else if cfg!(all(target_os = "linux", target_arch = "powerpc64")) {
 			Some(Platform::LinuxPPC64LE)
+		} else if cfg!(all(target_os = "linux", target_arch = "riscv64")) {
+			Some(Platform::LinuxRISCV64)
 		} else if cfg!(all(target_os = "macos", target_arch = "x86_64")) {
 			Some(Platform::DarwinX64)
 		} else if cfg!(all(target_os = "macos", target_arch = "aarch64")) {
@@ -276,6 +281,7 @@ impl fmt::Display for Platform {
 			Platform::LinuxARM32 => "LinuxARM32",
 			Platform::LinuxARM32Legacy => "LinuxARM32Legacy",
 			Platform::LinuxPPC64LE => "LinuxPPC64LE",
+			Platform::LinuxRISCV64 => "LinuxRISCV64",
 			Platform::DarwinX64 => "DarwinX64",
 			Platform::DarwinARM64 => "DarwinARM64",
 			Platform::WindowsX64 => "WindowsX64",

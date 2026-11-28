@@ -83,6 +83,8 @@ impl PreReqChecker {
 					Platform::LinuxARM32
 				} else if cfg!(target_arch = "powerpc64") {
 					Platform::LinuxPPC64LE
+				} else if cfg!(target_arch = "riscv64") {
+					Platform::LinuxRISCV64
 				} else {
 					Platform::LinuxARM64
 				});

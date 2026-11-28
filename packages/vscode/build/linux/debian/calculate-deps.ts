@@ -66,6 +66,12 @@ function calculatePackageDeps(binaryPath: string, arch: DebianArchString, chromi
 				`-l${vscodeSysroot}/usr/lib/powerpc64le-linux-gnu`,
 				`-l${vscodeSysroot}/lib/powerpc64le-linux-gnu`);
 			break;
+		case 'riscv64':
+			cmd.push(`-l${chromiumSysroot}/usr/lib/riscv64-linux-gnu`,
+				`-l${chromiumSysroot}/lib/riscv64-linux-gnu`,
+				`-l${vscodeSysroot}/usr/lib/riscv64-linux-gnu`,
+				`-l${vscodeSysroot}/lib/riscv64-linux-gnu`);
+			break;
 	}
 	cmd.push(`-l${chromiumSysroot}/usr/lib`);
 	cmd.push(`-l${path.dirname(path.resolve(binaryPath))}`);

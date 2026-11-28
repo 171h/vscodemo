@@ -54,6 +54,7 @@ case $ARCH in
 		fi
 		;;
     ppc64le) LDCONFIG_ARCH="64bit";;
+	riscv64) LDCONFIG_ARCH="RISC-V";;
 esac
 
 if [ "$OS_ID" != "alpine" ]; then

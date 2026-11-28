@@ -34,6 +34,7 @@ function getDebPackageArch(arch: string): string {
 		case 'armhf': return 'armhf';
 		case 'arm64': return 'arm64';
 		case 'ppc64le': return 'ppc64el';
+		case 'riscv64': return 'riscv64';
 		default: throw new Error(`Unknown arch: ${arch}`);
 	}
 }
@@ -148,6 +149,7 @@ function getRpmPackageArch(arch: string): string {
 		case 'armhf': return 'armv7hl';
 		case 'arm64': return 'aarch64';
 		case 'ppc64le': return 'ppc64le';
+		case 'riscv64': return 'riscv64';
 		default: throw new Error(`Unknown arch: ${arch}`);
 	}
 }
@@ -297,6 +299,7 @@ const BUILD_TARGETS = [
 	{ arch: 'armhf' },
 	{ arch: 'arm64' },
 	{ arch: 'ppc64le' },
+	{ arch: 'riscv64' },
 ];
 
 BUILD_TARGETS.forEach(({ arch }) => {

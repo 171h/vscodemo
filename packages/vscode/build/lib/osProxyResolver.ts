@@ -23,6 +23,7 @@ function toOSProxyResolverPlatform(platform: string, arch: string): string | und
 				case 'armhf': return 'linux-arm-gnueabihf';
 				case 'arm64': return 'linux-arm64-gnu';
 				case 'ppc64le': return 'linux-ppc64le-gnu';
+				case 'riscv64': return 'linux-riscv64-gnu';
 				case 'x64': return 'linux-x64-gnu';
 			}
 			return undefined;
