@@ -51,17 +51,18 @@ import { ICommandService } from '../../../../platform/commands/common/commands.j
 import { IStorageService, StorageScope } from '../../../../platform/storage/common/storage.js';
 import { TerminalStorageKeys } from '../common/terminalStorageKeys.js';
 import { isObject } from '../../../../base/common/types.js';
+import { FONT } from '../../../../base/common/font.js';
 
 const $ = DOM.$;
 
-export const enum TerminalTabsListSizes {
-	TabHeight = 22,
-	NarrowViewWidth = 46,
-	WideViewMinimumWidth = 80,
-	DefaultWidth = 120,
-	MidpointViewWidth = (TerminalTabsListSizes.NarrowViewWidth + TerminalTabsListSizes.WideViewMinimumWidth) / 2,
-	ActionbarMinimumWidth = 105,
-	MaximumWidth = 500
+export const TerminalTabsListSizes = {
+	TabHeight: FONT.bottomPaneSize22,
+	NarrowViewWidth: FONT.bottomPaneSize46,
+	WideViewMinimumWidth: FONT.bottomPaneSize80,
+	DefaultWidth: FONT.bottomPaneSize120,
+	MidpointViewWidth: (FONT.bottomPaneSize46 + FONT.bottomPaneSize80) / 2,
+	ActionbarMinimumWidth: FONT.bottomPaneSize105,
+	MaximumWidth: 500
 }
 
 export class TerminalTabList extends WorkbenchList<ITerminalInstance> {
@@ -92,7 +93,7 @@ export class TerminalTabList extends WorkbenchList<ITerminalInstance> {
 	) {
 		super('TerminalTabsList', container,
 			{
-				getHeight: () => TerminalTabsListSizes.TabHeight,
+				getHeight: () => FONT.bottomPaneSize22,
 				getTemplateId: () => 'terminal.tabs'
 			},
 			[instantiationService.createInstance(TerminalTabsRenderer, container, instantiationService.createInstance(ResourceLabels, DEFAULT_LABELS_CONTAINER), () => this.getSelectedElements(), {
@@ -109,7 +110,7 @@ export class TerminalTabList extends WorkbenchList<ITerminalInstance> {
 				accessibilityProvider: instantiationService.createInstance(TerminalTabsAccessibilityProvider),
 				smoothScrolling: _configurationService.getValue<boolean>('workbench.list.smoothScrolling'),
 				multipleSelectionSupport: true,
-				paddingBottom: TerminalTabsListSizes.TabHeight,
+				paddingBottom: FONT.bottomPaneSize22,
 				dnd: instantiationService.createInstance(TerminalTabsDragAndDrop),
 				openOnSingleClick: true
 			},
