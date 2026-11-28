@@ -122,7 +122,7 @@ type AnnouncementEntry = { id: string, title: string, url: string };
 
 const REDUCED_MOTION_KEY = 'workbench.welcomePage.preferReducedMotion';
 
-const BUILTIN_ANNOUNCEMENTS: AnnouncementEntry[] = [/* BUILTIN_ANNOUNCEMENTS */];
+const BUILTIN_ANNOUNCEMENTS: AnnouncementEntry[] = [];
 
 export class GettingStartedPage extends EditorPane {
 
