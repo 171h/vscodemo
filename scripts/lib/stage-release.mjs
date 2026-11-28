@@ -42,6 +42,8 @@ for (const relativePath of files.split('\0').filter(Boolean)) {
 	cpSync(source, destination, { verbatimSymlinks: true });
 }
 
+// 发布包继续使用安装器和上游打包任务约定的许可证文件名。
+cpSync(path.join(root, 'LICENSE'), path.join(stage, 'vscode/LICENSE.txt'));
 packageJson.version = metadata.RELEASE_VERSION;
 packageJson.author.name = metadata.APP_DISPLAY_NAME;
 writeFileSync(path.join(stage, 'vscode/package.json'), JSON.stringify(packageJson, null, 2) + '\n');
