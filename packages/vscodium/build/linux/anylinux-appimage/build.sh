@@ -35,13 +35,13 @@ echo "VERSION=${VERSION}"
 echo "${VERSION}" > ~/version
 
 # Desktop entries from repo sources
-SRC_DIR="src/${VSCODE_QUALITY}/resources/linux"
+SRC_DIR="packages/vscode/resources/linux"
 
 cp "${SRC_DIR}/code.desktop" "./AppDir/${NAME}.desktop"
 cp "${SRC_DIR}/code-url-handler.desktop" "./AppDir/share/applications/${NAME}-url-handler.desktop"
 
 # Keeps CLI commands working and doesn't affect normal GUI launch
-cp ./build/linux/anylinux-appimage/cli-router.hook ./AppDir/bin/cli-router.hook
+cp "$(dirname "${BASH_SOURCE[0]}")/cli-router.hook" ./AppDir/bin/cli-router.hook
 
 sed -i \
   -e "s/@@NAME_LONG@@/${NAME_LONG}/g" \
@@ -66,7 +66,7 @@ export ARCH
 export OUTPATH=./dist
 export ADD_HOOKS="self-updater.hook:fix-namespaces.hook"
 export UPINFO="gh-releases-zsync|${GITHUB_REPOSITORY%/*}|${repo}|latest|*${ARCH}.AppImage.zsync"
-export ICON="vscode/resources/linux/code.svg"
+export ICON="${SRC_DIR}/code.svg"
 export DEPLOY_GTK=1
 export DEPLOY_OPENGL=1
 export DEPLOY_VULKAN=1

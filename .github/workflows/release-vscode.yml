@@ -25,7 +25,6 @@ env:
   ASSETS_REPOSITORY: ${{ github.repository }}
   GH_REPO_PATH: ${{ github.repository }}
   VSCODE_QUALITY: stable
-  VSCODE_ARCH: x64
   SHOULD_BUILD_REH: "yes"
   SHOULD_BUILD_REH_WEB: "yes"
   SHOULD_BUILD_CLI: "yes"
@@ -101,6 +100,7 @@ jobs:
     runs-on: ${{ matrix.runner }}
     env:
       OS_NAME: ${{ matrix.platform }}
+      VSCODE_ARCH: ${{ matrix.arch }}
       RELEASE_TAG: ${{ needs.metadata.outputs.tag }}
       RELEASE_VERSION: ${{ needs.metadata.outputs.version }}
       VSCODEMO_BUILD_COMMIT: ${{ needs.metadata.outputs.commit }}
@@ -117,20 +117,30 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          # Temporarily disabled: uncomment this entry to restore Linux x64 builds.
-          # - name: Linux x64
-          #   platform: linux
-          #   runner: ubuntu-22.04
-          #   artifact: VSCodemo-linux-x64
           - name: Windows x64
             platform: windows
+            arch: x64
             runner: windows-2022
-            artifact: VSCodemo-windows-x64
-          # Temporarily disabled: uncomment this entry to restore macOS x64 builds.
-          # - name: macOS x64
-          #   platform: osx
-          #   runner: macos-15-intel
-          #   artifact: VSCodemo-darwin-x64
+          - name: Windows ARM64
+            platform: windows
+            arch: arm64
+            runner: windows-2022
+          - name: macOS x64
+            platform: osx
+            arch: x64
+            runner: macos-15-intel
+          - name: macOS ARM64
+            platform: osx
+            arch: arm64
+            runner: macos-15
+          - name: Linux x64
+            platform: linux
+            arch: x64
+            runner: ubuntu-22.04
+          - name: Linux ARM64
+            platform: linux
+            arch: arm64
+            runner: ubuntu-24.04-arm
 
     steps:
       - name: Checkout release source
@@ -181,7 +191,7 @@ jobs:
             zsync
 
       - name: Install Windows packaging dependencies
-        if: matrix.platform == 'windows'
+        if: matrix.platform == 'windows' && matrix.arch == 'x64'
         shell: pwsh
         run: |
           choco install wixtoolset --no-progress -y
@@ -197,191 +207,256 @@ jobs:
         env:
           # @vscode/ripgrep 等 postinstall 走 GitHub API 下载，匿名请求会被 403 限流
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: bash scripts/build.sh --assets
+          npm_config_arch: ${{ matrix.arch }}
+        run: pnpm build:assets
 
-      - name: Upload prepared vscode source
-        if: matrix.platform == 'linux'
+      - name: Prepare cross-platform Linux source
+        if: matrix.platform == 'linux' && matrix.arch == 'x64'
         run: |
           set -euo pipefail
           cd build-output/vscodium
-          find vscode -type f -not -path "*/node_modules/*" -not -path "vscode/.build/node/*" -not -path "vscode/.git/*" > vscode.txt
-          echo "vscode/.build/extensions/node_modules" >> vscode.txt
-          tar -czf vscode.tar.gz -T vscode.txt
+          tar --exclude=node_modules --exclude=vscode/.build --exclude=vscode/.git \
+            --exclude=vscode/out-build --exclude="vscode/out-vscode-*" \
+            --exclude=vscode/cli/target --exclude=vscode/cli/openssl \
+            --exclude=vscode/extensions/cloudsolve -cf vscode.tar vscode
+          tar -rf vscode.tar vscode/.build/extensions
+          gzip vscode.tar
 
-      - name: Upload prepared source artifact
-        if: matrix.platform == 'linux'
+      - name: Upload prepared Linux source
+        if: matrix.platform == 'linux' && matrix.arch == 'x64'
         uses: actions/upload-artifact@v4
         with:
           name: VSCodemo-vscode-source
           path: build-output/vscodium/vscode.tar.gz
+          if-no-files-found: error
           retention-days: 7
 
-      - name: Collect release assets
-        run: |
-          set -euo pipefail
-          mkdir -p release-assets
-          cp -a build-output/vscodium/assets/. release-assets/
-          find release-assets -maxdepth 1 -type f | sort
+      - name: Prepare AppImage input
+        if: matrix.platform == 'linux'
+        run: tar -czf vscode-bin.tar.gz -C "build-output/vscodium/VSCode-linux-${VSCODE_ARCH}" .
+
+      - name: Upload AppImage input
+        if: matrix.platform == 'linux'
+        uses: actions/upload-artifact@v4
+        with:
+          name: VSCodemo-appimage-input-${{ matrix.arch }}
+          path: vscode-bin.tar.gz
+          if-no-files-found: error
+          retention-days: 7
 
       - name: Upload workflow artifact
         uses: actions/upload-artifact@v4
         with:
-          name: ${{ matrix.artifact }}
-          path: release-assets/*
+          name: release-${{ matrix.platform }}-${{ matrix.arch }}
+          path: build-output/vscodium/assets/*
+          if-no-files-found: error
           retention-days: 14
 
-  alpine-reh:
-    name: Build Alpine REH x64
-    # Disabled while the release workflow is Windows-only.
-    # Remove this guard after restoring the Linux matrix/source artifact above.
-    if: ${{ false }}
+  linux-desktop:
+    name: Build Linux desktop ${{ matrix.arch }}
     needs: [metadata, build]
-    runs-on: ubuntu-22.04
-    timeout-minutes: 360
+    runs-on: ubuntu-latest
+    container:
+      image: ${{ matrix.image }}
     defaults:
       run:
         shell: bash
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: ppc64le
+            npm_arch: ppc64
+            image: vscodium/vscodium-linux-build-agent:focal-ppc64le
+            packages: 'yes'
+          - arch: riscv64
+            npm_arch: riscv64
+            image: vscodium/vscodium-linux-build-agent:focal-riscv64
+            packages: 'no'
+          - arch: loong64
+            npm_arch: loong64
+            image: vscodium/vscodium-linux-build-agent:crimson-loong64
+            packages: 'no'
     env:
-      RELEASE_TAG: ${{ needs.metadata.outputs.tag }}
       RELEASE_VERSION: ${{ needs.metadata.outputs.version }}
-      VSCODEMO_BUILD_COMMIT: ${{ needs.metadata.outputs.commit }}
-      VSCODEMO_BUILD_DATE: ${{ needs.metadata.outputs.date }}
-      VSCODEMO_RELEASE_TAG: ${{ needs.metadata.outputs.tag }}
-      VSCODEMO_RELEASE_VERSION: ${{ needs.metadata.outputs.version }}
       BUILD_SOURCEVERSION: ${{ needs.metadata.outputs.commit }}
       BUILD_SOURCEVERSION_DATE: ${{ needs.metadata.outputs.date }}
-      OS_NAME: alpine
-      VSCODE_ARCH: x64
-
+      OS_NAME: linux
+      VSCODE_ARCH: ${{ matrix.arch }}
+      CI_BUILD: 'yes'
+      SHOULD_BUILD_REH: 'no'
+      SHOULD_BUILD_REH_WEB: 'no'
+      SHOULD_BUILD_CLI: ${{ matrix.packages }}
+      SHOULD_BUILD_DEB: ${{ matrix.packages }}
+      SHOULD_BUILD_RPM: ${{ matrix.packages }}
+      ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
+      PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1'
     steps:
-      - name: Checkout release source
-        uses: actions/checkout@v4
+      - uses: actions/checkout@v4
         with:
           ref: ${{ needs.metadata.outputs.commit }}
-
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
+          persist-credentials: false
+      - uses: actions/setup-node@v4
         with:
           node-version-file: packages/vscode/.nvmrc
-
-      - name: Setup pnpm
-        uses: pnpm/action-setup@v4
-
-      - name: Setup Python
-        uses: actions/setup-python@v5
-        with:
-          python-version: "3.11"
-
-      - name: Install Alpine REH dependencies
-        run: |
-          set -euo pipefail
-          sudo apt-get update -y
-          sudo apt-get install -y build-essential jq libkrb5-dev
-
-      - name: Download prepared source
-        uses: actions/download-artifact@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions-rust-lang/setup-rust-toolchain@v1
+        if: matrix.packages == 'yes'
+      - uses: actions/download-artifact@v4
         with:
           name: VSCodemo-vscode-source
           path: build-output/vscodium
-
-      - name: Build Alpine remote hosts
+      - name: Build desktop assets with the upstream cross toolchain
+        id: desktop
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          npm_config_arch: x64
+          npm_config_arch: ${{ matrix.npm_arch }}
         run: |
           set -euo pipefail
+          cp -a packages/vscodium/. build-output/vscodium/
           cd build-output/vscodium
-
-          # 为 Alpine 容器提供与远程宿主一致的 musl Node.js。
-          tar -xzf ./vscode.tar.gz vscode/remote/.npmrc
-          NODE_VERSION="$(grep '^target=' vscode/remote/.npmrc | cut -d '"' -f 2)"
-          NODE_TAR="node-v${NODE_VERSION}-linux-x64-musl.tar.gz"
-          mkdir -p vscode/.build/nodejs-musl/usr/local
-          curl -fsSL "https://unofficial-builds.nodejs.org/download/release/v${NODE_VERSION}/${NODE_TAR}" -o "/tmp/${NODE_TAR}"
-          tar -xzf "/tmp/${NODE_TAR}" -C vscode/.build/nodejs-musl/usr/local --strip-components=1
-          rm -f "/tmp/${NODE_TAR}"
-          echo "==> musl node 就绪: $(vscode/.build/nodejs-musl/usr/local/bin/node -v 2>/dev/null || echo '仅容器内可执行')"
-
-          bash ../../packages/vscodium/build/alpine/package_reh.sh
-
-      - name: Collect Alpine assets
+          bash build/linux/deps.sh
+          bash build/linux/package_bin.sh
+      - name: Package desktop assets
+        working-directory: build-output/vscodium
+        env:
+          VSCODE_SYSROOT_REPOSITORY: ${{ steps.desktop.outputs.VSCODE_SYSROOT_REPOSITORY }}
+          VSCODE_SYSROOT_VERSION: ${{ steps.desktop.outputs.VSCODE_SYSROOT_VERSION }}
+          VSCODE_SYSROOT_PREFIX: ${{ steps.desktop.outputs.VSCODE_SYSROOT_PREFIX }}
         run: |
           set -euo pipefail
-          mkdir -p release-assets
-          cp -a build-output/vscodium/assets/. release-assets/
-          find release-assets -maxdepth 1 -type f | sort
-
-      - name: Upload Alpine artifact
-        uses: actions/upload-artifact@v4
+          bash prepare_assets.sh
+          bash prepare_checksums.sh
+      - uses: actions/upload-artifact@v4
         with:
-          name: VSCodemo-alpine-reh-x64
-          path: release-assets/*
-          retention-days: 14
+          name: release-linux-desktop-${{ matrix.arch }}
+          path: build-output/vscodium/assets/*
+          if-no-files-found: error
 
-  snap:
-    name: Build Linux Snap x64
-    # Disabled while the release workflow is Windows-only.
-    # Remove this guard after restoring the Linux x64 artifact above.
-    if: ${{ false }}
+  remote-linux:
+    name: Build ${{ matrix.platform }} remote hosts ${{ matrix.arch }}
     needs: [metadata, build]
     runs-on: ubuntu-22.04
-    timeout-minutes: 180
-
+    defaults:
+      run:
+        shell: bash
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { platform: linux, arch: armhf, npm_arch: arm }
+          - { platform: linux, arch: ppc64le, npm_arch: ppc64 }
+          - { platform: linux, arch: riscv64, npm_arch: riscv64 }
+          - { platform: linux, arch: loong64, npm_arch: loong64 }
+          - { platform: linux, arch: s390x, npm_arch: s390x }
+          - { platform: alpine, arch: x64, npm_arch: x64, docker_arch: amd64 }
+          - { platform: alpine, arch: arm64, npm_arch: arm64, docker_arch: arm64 }
+    env:
+      RELEASE_VERSION: ${{ needs.metadata.outputs.version }}
+      BUILD_SOURCEVERSION: ${{ needs.metadata.outputs.commit }}
+      BUILD_SOURCEVERSION_DATE: ${{ needs.metadata.outputs.date }}
+      OS_NAME: ${{ matrix.platform }}
+      VSCODE_ARCH: ${{ matrix.arch }}
+      APP_NAME_LC: vscodemo
+      CI_BUILD: 'yes'
+      DISABLE_QEMU: 'true'
+      ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
+      PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1'
     steps:
-      - name: Checkout release source
-        uses: actions/checkout@v4
+      - uses: actions/checkout@v4
         with:
           ref: ${{ needs.metadata.outputs.commit }}
-
-      - name: Download Linux assets
-        uses: actions/download-artifact@v4
+          persist-credentials: false
+      - uses: actions/setup-node@v4
         with:
-          name: VSCodemo-linux-x64
-          path: build/snapcraft/input
-
-      - name: Stage Snap launcher
-        shell: bash
-        run: cp -a packages/vscode/resources/linux/snap/local build/snapcraft/snap/
-
-      - name: Build Snap
-        id: build
-        uses: diddlesnaps/snapcraft-multiarch-action@v1.9.0
+          node-version-file: packages/vscode/.nvmrc
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-python@v5
         with:
-          path: build/snapcraft
-          architecture: amd64
-          # snapcraft 9 不再支持 base:core20（与 VSCodium 上游 store 配置一致），锁定 8.x
-          snapcraft-channel: 8.x/stable
-
-      - name: Collect Snap asset
-        shell: bash
+          python-version: '3.11'
+      - uses: docker/setup-qemu-action@v3
+        if: matrix.arch != 'x64'
+      - name: Install native build prerequisites
+        run: |
+          sudo apt-get update -y
+          sudo apt-get install -y build-essential gcc-10 g++-10 libkrb5-dev
+          echo 'CC=gcc-10' >> "$GITHUB_ENV"
+          echo 'CXX=g++-10' >> "$GITHUB_ENV"
+      - uses: actions/download-artifact@v4
+        with:
+          name: VSCodemo-vscode-source
+          path: build-output/vscodium
+      - name: Build remote hosts
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          npm_config_arch: ${{ matrix.npm_arch }}
+          DOCKER_ARCH: ${{ matrix.docker_arch }}
         run: |
           set -euo pipefail
-          mkdir -p release-assets
-          cp "${{ steps.build.outputs.snap }}" release-assets/
-          (
-            cd release-assets
-            for file in *.snap; do
-              sha1sum "${file}" > "${file}.sha1"
-              sha256sum "${file}" > "${file}.sha256"
-            done
-          )
-          find release-assets -maxdepth 1 -type f | sort
-
-      - name: Upload Snap artifact
-        uses: actions/upload-artifact@v4
+          cp -a packages/vscodium/. build-output/vscodium/
+          cd build-output/vscodium
+          if [[ "$OS_NAME" == alpine ]]; then
+            node_version=$(tar -xOf vscode.tar.gz vscode/remote/.npmrc | sed -n 's/^target="\([^"]*\)".*/\1/p')
+            test -n "$node_version"
+            musl_bin=vscode/.build/nodejs-musl/usr/local/bin
+            mkdir -p "$musl_bin"
+            docker run --rm --platform "linux/$DOCKER_ARCH" "node:$node_version-alpine" cat /usr/local/bin/node > "$musl_bin/node"
+            chmod +x "$musl_bin/node"
+            bash build/alpine/package_reh.sh
+          else
+            bash build/linux/package_reh.sh
+          fi
+      - uses: actions/upload-artifact@v4
         with:
-          name: VSCodemo-linux-snap-x64
-          path: release-assets/*
-          retention-days: 14
+          name: release-remote-${{ matrix.platform }}-${{ matrix.arch }}
+          path: build-output/vscodium/assets/*
+          if-no-files-found: error
+
+  appimage:
+    name: Build AppImage ${{ matrix.arch }}
+    needs: [metadata, build]
+    runs-on: ${{ matrix.runner }}
+    container: ghcr.io/pkgforge-dev/archlinux:v2026.08.31
+    defaults:
+      run:
+        shell: bash
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { arch: x64, runner: ubuntu-latest }
+          - { arch: arm64, runner: ubuntu-24.04-arm }
+    env:
+      RELEASE_VERSION: ${{ needs.metadata.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.metadata.outputs.commit }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: packages/vscode/.nvmrc
+      - uses: actions/download-artifact@v4
+        with:
+          name: VSCodemo-appimage-input-${{ matrix.arch }}
+      - name: Build AppImage and update metadata
+        run: |
+          bash packages/vscodium/build/linux/anylinux-appimage/build.sh
+          bash packages/vscodium/build/linux/anylinux-appimage/prepare_assets.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-appimage-${{ matrix.arch }}
+          path: assets/*
+          if-no-files-found: error
 
   publish:
     name: Verify assets and publish release
     needs:
       - metadata
       - build
-      # Linux-only release artifacts are paused while this workflow is Windows-only.
-      # - alpine-reh
-      # - snap
+      - linux-desktop
+      - remote-linux
+      - appimage
     runs-on: ubuntu-22.04
     permissions:
       contents: write
@@ -397,59 +472,34 @@ jobs:
         with:
           ref: ${{ needs.metadata.outputs.commit }}
 
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: packages/vscode/.nvmrc
+
       - name: Download all release artifacts
         uses: actions/download-artifact@v4
         with:
-          pattern: VSCodemo-*x64
+          pattern: release-*
           path: release-assets
           merge-multiple: true
 
-      - name: Verify x86 64bits asset set
+      - name: Create source archives
         shell: bash
         run: |
           set -euo pipefail
+          source_stage="$(mktemp -d)"
+          trap 'rm -rf "$source_stage"' EXIT
+          mkdir -p "$source_stage/assets"
+          git archive --format=tar.gz --prefix="VSCodemo-${RELEASE_VERSION}/" \
+            -o "$source_stage/assets/VSCodemo-${RELEASE_VERSION}-src.tar.gz" HEAD
+          git archive --format=zip --prefix="VSCodemo-${RELEASE_VERSION}/" \
+            -o "$source_stage/assets/VSCodemo-${RELEASE_VERSION}-src.zip" HEAD
+          checksums="$PWD/packages/vscodium/prepare_checksums.sh"
+          (cd "$source_stage" && bash "$checksums")
+          cp "$source_stage"/assets/* release-assets/
 
-          APP_NAME_LC="$(echo "${APP_NAME}" | tr '[:upper:]' '[:lower:]')"
-          expected=(
-            "${APP_NAME}UserSetup-x64-${RELEASE_VERSION}.exe"
-            "${APP_NAME}Setup-x64-${RELEASE_VERSION}.exe"
-            "${APP_NAME}-win32-x64-${RELEASE_VERSION}.zip"
-            "${APP_NAME}-x64-${RELEASE_VERSION}.msi"
-            "${APP_NAME}-x64-updates-disabled-${RELEASE_VERSION}.msi"
-            "${APP_NAME_LC}-reh-win32-x64-${RELEASE_VERSION}.tar.gz"
-            "${APP_NAME_LC}-reh-web-win32-x64-${RELEASE_VERSION}.tar.gz"
-            "${APP_NAME_LC}-cli-win32-x64-${RELEASE_VERSION}.tar.gz"
-            # macOS assets are paused while this workflow is Windows-only.
-            # "${APP_NAME}.x64.${RELEASE_VERSION}.dmg"
-            # "${APP_NAME}-darwin-x64-${RELEASE_VERSION}.zip"
-            # "${APP_NAME_LC}-reh-darwin-x64-${RELEASE_VERSION}.tar.gz"
-            # "${APP_NAME_LC}-reh-web-darwin-x64-${RELEASE_VERSION}.tar.gz"
-            # "${APP_NAME_LC}-cli-darwin-x64-${RELEASE_VERSION}.tar.gz"
-            # Linux desktop/Snap assets are paused while this workflow is Windows-only.
-            # "${BINARY_NAME}_${RELEASE_VERSION}_amd64.deb"
-            # "${BINARY_NAME}-${RELEASE_VERSION}-el8.x86_64.rpm"
-            # "${APP_NAME}-linux-x64-${RELEASE_VERSION}.tar.gz"
-            # "${APP_NAME}-${RELEASE_VERSION}.glibc*-x86_64.AppImage"
-            # "${APP_NAME}-${RELEASE_VERSION}.glibc*-x86_64.AppImage.zsync"
-            # "${BINARY_NAME}_${RELEASE_VERSION}_amd64.snap"
-            # "${APP_NAME_LC}-reh-linux-x64-${RELEASE_VERSION}.tar.gz"
-            # "${APP_NAME_LC}-reh-web-linux-x64-${RELEASE_VERSION}.tar.gz"
-            # "${APP_NAME_LC}-cli-linux-x64-${RELEASE_VERSION}.tar.gz"
-            # Alpine remote-host assets are paused while this workflow is Windows-only.
-            # "${APP_NAME_LC}-reh-alpine-x64-${RELEASE_VERSION}.tar.gz"
-            # "${APP_NAME_LC}-reh-web-alpine-x64-${RELEASE_VERSION}.tar.gz"
-          )
-
-          missing=0
-          for pattern in "${expected[@]}"; do
-            if ! compgen -G "release-assets/${pattern}" >/dev/null; then
-              echo "Missing asset: ${pattern}" >&2
-              missing=1
-            fi
-          done
-
-          find release-assets -maxdepth 1 -type f | sort
-          exit "${missing}"
+      - name: Verify the complete release asset set
+        run: node packages/vscodium/scripts/lib/verify-release-assets.mjs release-assets "${{ needs.metadata.outputs.version }}"
 
       - name: Publish GitHub Release
         if: needs.metadata.outputs.publish == 'true'
@@ -467,7 +517,7 @@ jobs:
           - Build commit: ${VSCODEMO_BUILD_COMMIT}
           - Build date: ${VSCODEMO_BUILD_DATE}
           - Asset version: ${RELEASE_VERSION}
-          - Assets: Windows x86 64bits
+          - Assets: Windows, macOS, Linux, Alpine remote hosts and source archives
           EOF
 
           CHANGELOG_FILE="docs/changelog/${RELEASE_TAG}.md"

@@ -46,7 +46,7 @@ fi
 
 if [[ "${SHOULD_BUILD_REH}" != "no" ]]; then
   echo "Building REH"
-  pnpm run gulp "vscode-reh-${PA_NAME}-min"
+  pnpm run gulp "vscode-reh-${PA_NAME}-min-packing"
 
   pushd "../vscode-reh-${PA_NAME}"
 
@@ -58,7 +58,7 @@ fi
 
 if [[ "${SHOULD_BUILD_REH_WEB}" != "no" ]]; then
   echo "Building REH-web"
-  pnpm run gulp "vscode-reh-web-${PA_NAME}-min"
+  pnpm run gulp "vscode-reh-web-${PA_NAME}-min-packing"
 
   pushd "../vscode-reh-web-${PA_NAME}"
 

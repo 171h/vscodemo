@@ -38,7 +38,7 @@ export default {
           text: '发布记录',
           items: [
             { text: '记录索引', link: '/changelog/' },
-            // 🔖 RELEASE-CHANGELOG-ITEMS — 由 scripts/release.sh 自动管理
+            // 🔖 RELEASE-CHANGELOG-ITEMS — 由 packages/vscodium/scripts/release.sh 自动管理
             { text: 'v1.126.07 (2026-07-21)', link: '/changelog/v1.126.07' },
             { text: 'v1.126.06 (2026-07-20)', link: '/changelog/v1.126.06' },
             { text: 'v1.126.05 (2026-07-19)', link: '/changelog/v1.126.05' },

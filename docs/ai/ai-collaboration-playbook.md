@@ -23,8 +23,8 @@
 | 变更范围 | 最小验证 |
 | --- | --- |
 | 文档与协作指南 | `git diff --check`，核对文档中的命令、链接与导航，运行 `pnpm install --frozen-lockfile` 和 `pnpm docs:build` |
-| 仓库脚本或构建辅助工具 | 在 Git Bash 运行受影响 shell 脚本的 `bash -n`，并运行适用的测试和实际调用路径。例如改 Windows 产品版本时运行 `node --test scripts/lib/resolve-windows-product-version.test.mjs` |
-| 宿主源码、产品配置或上游升级 | 检查 `packages/vscode` 直接修改与上游基线，运行 `pnpm dev:install` 和适用的源码测试。按影响运行 `pnpm build` 或 `pnpm build:assets`，发行准备可用 `bash scripts/build.sh --prepare-only` 验证 |
+| 仓库脚本或构建辅助工具 | 在 Git Bash 运行受影响 shell 脚本的 `bash -n`，并运行适用的测试和实际调用路径。例如改 Windows 产品版本时运行 `pnpm test` |
+| 宿主源码、产品配置或上游升级 | 检查 `packages/vscode` 直接修改与上游基线，运行 `pnpm dev:install` 和适用的源码测试。按影响运行 `pnpm build` 或 `pnpm build:assets`，发行准备可用 `pnpm build:prepare` 验证 |
 | Ribbon 功能与贡献契约 | 运行受影响的上游测试，并在开发宿主验证扩展声明、命令触发和布局。交互变更按影响验证窗口宽度、浅色/深色/高对比度、键盘与焦点，以及弹层关闭后的资源释放 |
 
 按改动范围组合检查。纯文档改动适用文档检查。评审以当前 PR 的实际提交和标题、描述为准，核对适用的本地验证与 GitHub 检查。授权协作者触发的 [PR Build](https://github.com/171h/vscodemo/blob/main/.github/workflows/pr-build.yml) 使用 PR 提交执行 Windows x64 产物验证。`@magic-ci-bot build` 评论会触发该构建，获得授权后方可发送。发行平台与打包验证以[发行工作流](https://github.com/171h/vscodemo/blob/main/.github/workflows/release-vscode.yml)为准。

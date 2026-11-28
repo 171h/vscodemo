@@ -32,6 +32,17 @@ CloudSolve 随桌面宿主加载，扩展 ID 为 `171h.cloudsolve`。构建读�
 
 CloudSolve 和图标仓库都需要读取权限。修改子模块中的源码后，可在仓库根目录运行 `pnpm -C packages/vscode run gulp build-cloudsolve-extension` 重新打包，然后重载宿主。升级时检出目标提交，在父仓库提交 `packages/cloudsolve` 的 gitlink 变更。
 
+## 根目录命令
+
+| 场景 | 命令 |
+| --- | --- |
+| 安装与监听 | `pnpm dev:install`、`pnpm dev:watch`、`pnpm dev:watch-transpile`、`pnpm dev:watch-extensions`、`pnpm dev:watch-web` |
+| 编译与检查 | `pnpm dev:compile`、`pnpm dev:build-fast`、`pnpm dev:build-extensions`、`pnpm dev:transpile`、`pnpm dev:typecheck`、`pnpm dev:compile-web` |
+| 构建工具 | `pnpm dev:electron`、`pnpm dev:gulp <任务>` |
+| 测试与静态检查 | `pnpm test`、`pnpm test:node`、`pnpm test:browser`、`pnpm test:browser-no-install`、`pnpm test:extension`、`pnpm test:build-scripts`、`pnpm test:smoke`、`pnpm check:hygiene`、`pnpm check:eslint`、`pnpm check:stylelint` |
+
+参数会转发到工作区脚本，例如 `pnpm test:browser-no-install --browser chromium --runGlob '**/ribbonPart.test.js'`。
+
 ## 测试
 
 `pnpm test` 运行仓库构建工具测试，`pnpm docs:build` 验证文档。编译宿主后，在 `packages/vscode` 使用 `scripts/test.sh` 或 `scripts\test.bat` 运行 Electron 测试。可用 `--runGlob '**/test/browser/parts/ribbon/*.test.js'` 选择 Ribbon 浏览器用例。开发宿主中的人工验证见[实现记录](../implementation/index.md)。 PR 构建会额外运行 Ribbon、问题反馈和原生策略的回归测试。
@@ -39,14 +50,23 @@ CloudSolve 和图标仓库都需要读取权限。修改子模块中的源码后
 ## 发行构建
 
 ```bash
-bash scripts/build.sh --prepare-only
+pnpm build:prepare
 pnpm build
 pnpm build:assets
 ```
 
-脚本将 VS Code、VSCodium 和 CloudSolve（含递归子模块）的受 Git 管理的文件暂存到 `build-output/vscodium`。暂存目录在构建时生成 CloudSolve 扩展。 `--prepare-only` 可以检查准备结果。 `--skip-source` 按平台、版本和提交复用已有目录。重新打包已有编译产物时用 `--assets --skip-source --skip-build`。Windows 安装包需要 WiX Toolset 3 和 7-Zip，GitHub Actions 递归检出子模块。仓库 Secret `VSCODEMO_SUBMODULES_READ_TOKEN` 需要对 VSCodemo、CloudSolve 和其图标仓库有 Contents 读取权限。
+脚本将 VS Code、VSCodium 和 CloudSolve（含递归子模块）的受 Git 管理的文件暂存到 `build-output/vscodium`。暂存目录在构建时生成 CloudSolve 扩展。 `--prepare-only` 可以检查准备结果。 `--skip-source` 按平台、版本和提交复用已有目录。重新打包已有编译产物时用 `pnpm build:assets --skip-source --skip-build`。Windows 安装包需要 WiX Toolset 3 和 7-Zip，GitHub Actions 递归检出子模块。仓库 Secret `VSCODEMO_SUBMODULES_READ_TOKEN` 需要对 VSCodemo、CloudSolve 和其图标仓库有 Contents 读取权限。
 
-产品配置位于 `packages/vscode/product.json`。构建前会按 `packages/vscode/resources/win32/windows-identity.lock.json` 校验 Windows 安装身份，许可证从仓库根目录复制到发行目录。产品默认关闭自动更新。Windows x64 是当前 PR 和发行工作流启用的构建平台。发行流程见[发布记录](../changelog/index.md)及根目录的 `scripts/release.sh`。
+产品配置位于 `packages/vscode/product.json`。构建前会按 `packages/vscode/resources/win32/windows-identity.lock.json` 校验 Windows 安装身份，许可证从仓库根目录复制到发行目录。产品默认关闭自动更新。PR 验证使用 Windows x64。`pnpm release` 推送发布 tag 后，由发行工作流生成以下资产。
+
+| 平台 | 目标 |
+| --- | --- |
+| Windows | x64、ARM64 桌面和 CLI，x64 另有 MSI 与远程宿主 |
+| macOS | x64、ARM64 桌面、CLI 和远程宿主 |
+| Linux | x64、ARM64、PPC64LE、RISC-V 64 和 LoongArch 64 桌面；另有 ARMHF 和 s390x 远程宿主 |
+| Alpine | x64、ARM64 远程宿主和 Web 宿主 |
+
+发行任务还生成 x64、ARM64 的 AppImage 和源代码归档。发布前检查锁定版 VSCodium 的 60 个 GitHub Release 资产及 120 个校验文件。发行流程见[发布记录](../changelog/index.md)。
 
 ## 更新上游
 

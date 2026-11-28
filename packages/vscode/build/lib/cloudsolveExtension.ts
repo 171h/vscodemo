@@ -12,7 +12,7 @@ function runPnpm(args: string[]): void {
 	const windows = process.platform === 'win32';
 	const result = spawnSync(windows ? 'pnpm.cmd' : 'pnpm', args, {
 		cwd: cloudsolveRoot,
-		env: { ...process.env, GIT_CEILING_DIRECTORIES: path.dirname(cloudsolveRoot) },
+		env: { ...process.env, npm_config_arch: process.arch, GIT_CEILING_DIRECTORIES: path.dirname(cloudsolveRoot) },
 		shell: windows,
 		stdio: 'inherit',
 	});
