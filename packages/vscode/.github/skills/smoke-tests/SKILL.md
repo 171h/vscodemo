@@ -30,14 +30,14 @@ Both forward extra arguments after `--` to the runner (`test/smoke/test/index.js
 # Run everything (Electron, from source)
 npm run smoketest
 
-# Run only a subset of suites by name, with tracing (replace <suite name> with your suite, e.g. "Agents Window")
+# Run only a subset of suites by name, with tracing (replace <suite name> with your suite, e.g. "Terminal")
 npm run smoketest -- -g "<suite name>" --tracing
 
 # Run against a packaged build (CI style)
 npm run smoketest-no-compile -- --tracing --build "/path/to/VSCode-darwin-arm64/Code - OSS.app"
 ```
 
-The `-g` pattern matches against test/suite titles. For example, `-g "Agents Window"` matches all three Agents Window suites (`Agents Window`, `Agents Window (local AgentHost)`, and `Agents Window (local AgentHost, SDK sandbox)`); use whatever substring identifies the suite(s) you care about.
+The `-g` pattern matches against test/suite titles. For example, `-g "Terminal"` selects the Terminal suite; use whatever substring identifies the suite(s) you care about.
 
 The runner exits non-zero if any test fails, so a `0` exit code means every selected test passed.
 
@@ -46,10 +46,6 @@ The runner exits non-zero if any test fails, so a `0` exit code means every sele
 The GitHub PR workflows split the Electron smoke tests with a matrix (`shard: [1, 2]`) on the `<os>-electron-smoke-test-shards` jobs in `.github/workflows/pr.yml`, which pass `--shard` to the runner. They report as `<OS> (shard 1/2) / Electron-Smoke` and `<OS> (shard 2/2) / Electron-Smoke`. A matrix gate job, `electron-smoke-checks`, reports the required `<OS> / Electron-Smoke` checks and fails a platform's check if any of its shards did not succeed. To change the shard count, edit the matrix list. Near the top of each shard's `smoke-test-runner.log`, a `Running smoke test shard <index>/<total>` line lists the suites that shard ran.
 
 Some placement is coupled to the workflows, and `test/smoke/src/shard.ts` encodes it:
-
-- **WSL:** The WSL Dev Container suite is pinned to shard 1, and `pr-win32-test.yml` provisions WSL only in shard 1. Keep `VSCODE_SMOKE_TEST_WSL_REQUIRED` set in every shard, so that all shards register the same suites and compute the same split.
-- **WSL version:** the agents' Windows Server 2022 image only has the inbox WSL, so provisioning installs the WSL release pinned in `build/checksums/wsl.txt` (see `build/azure-pipelines/common/wsl.psm1`). To update it, put the SHA256 and file name of a newer `wsl.<version>.x64.msi` from the [microsoft/WSL releases](https://github.com/microsoft/WSL/releases) there. The installer caches key on that file; `pr-node-modules.yml` fills the GitHub cache on `main`.
-- **macOS proxy runs:** On macOS, the PAC proxy Agents Window runs happen only in the last shard, so the balancer reserves their time there.
 
 Every shard must register the same suites; otherwise suites can be skipped or run twice. Don't make suite registration depend on anything that differs between shards.
 
@@ -63,7 +59,7 @@ This is a debugging aid, **not a permanent CI fixture**:
 
 - Add it on a throwaway branch, push, and let CI run it. Iterate until you reproduce (and then fix) the flake.
 - **Remove the loop before merging** — leaving it in would add ~an hour per platform to every run.
-- It is **not specific to any one suite**. Point the `-g` filter at whichever suite you are investigating (the examples below use `"Agents Window"`, but substitute your own).
+- It is **not specific to any one suite**. Point the `-g` filter at whichever suite you are investigating (the examples below use `"Terminal"`, but substitute your own).
 
 ### Where to add it
 
@@ -87,7 +83,7 @@ Bash (Linux/macOS):
 
 ```yaml
 # TEMPORARY: loop the suite to reproduce a flaky failure. Remove before merge.
-# Replace <suite name> with the suite you're investigating (e.g. "Agents Window").
+# Replace <suite name> with the suite you're investigating (e.g. "Terminal").
 - name: 🧪 Smoke test flakiness probe (TEMPORARY)
   if: ${{ inputs.electron_tests && inputs.smoke_tests && inputs.smoke_shard_index == 1 }}
   timeout-minutes: 60

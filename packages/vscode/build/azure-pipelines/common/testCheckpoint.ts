@@ -23,8 +23,6 @@ export const testIds = [
 	'integration-browser-webkit',
 	'integration-remote',
 	'smoke-electron',
-	'smoke-agents-pac-proxy',
-	'smoke-agents-kerberos-pac-proxy',
 	'smoke-browser-chromium',
 	'smoke-remote',
 	'copilot-extension',

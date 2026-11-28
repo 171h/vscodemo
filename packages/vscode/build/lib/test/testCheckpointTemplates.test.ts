@@ -203,13 +203,13 @@ suite('Product test checkpoint templates', () => {
 		const darwinExpected = [
 			'unit-electron', 'unit-node', 'unit-browser-webkit',
 			'integration-agent-host-e2e', 'integration-electron', 'integration-browser-webkit', 'integration-remote',
-			'smoke-electron', 'smoke-agents-pac-proxy', 'smoke-agents-kerberos-pac-proxy', 'smoke-browser-chromium', 'smoke-remote',
+			'smoke-electron', 'smoke-browser-chromium', 'smoke-remote',
 			'copilot-extension', 'copilot-completions-core', 'copilot-sanity',
 		];
 		const allExpected = [
 			'unit-electron', 'unit-node', 'unit-browser-chromium', 'unit-browser-webkit',
 			'integration-agent-host-e2e', 'integration-electron', 'integration-browser-chromium', 'integration-browser-firefox', 'integration-browser-webkit', 'integration-remote',
-			'smoke-electron', 'smoke-agents-pac-proxy', 'smoke-agents-kerberos-pac-proxy', 'smoke-browser-chromium', 'smoke-remote',
+			'smoke-electron', 'smoke-browser-chromium', 'smoke-remote',
 			'copilot-extension', 'copilot-completions-core', 'copilot-sanity',
 		];
 		const targets = [
@@ -627,20 +627,6 @@ suite('Product test checkpoint templates', () => {
 			displayName: 'Clean up native policy smoke fixture',
 			condition: 'and(always(), eq(variables[\'policyFixture.created\'], \'true\'))',
 		}]);
-	});
-
-	test('macOS Squid setup runs with either PAC proxy smoke test', () => {
-		const steps = readTemplate(darwinTestFile).steps;
-		const squid = steps.find(step => records(step).some(record => record.displayName === 'Install Squid for network-isolated smoke tests'));
-		assert.deepStrictEqual({
-			setup: Object.keys(squid ?? {}),
-			tests: steps.flatMap(step => Object.entries(step)
-				.filter(([key]) => key.includes('containsValue(parameters.VSCODE_TEST_IDS, \'smoke-agents-'))
-				.flatMap(([, branch]) => calls(branch).map(call => call.testId))),
-		}, {
-			setup: ['${{ if or(containsValue(parameters.VSCODE_TEST_IDS, \'smoke-agents-pac-proxy\'), containsValue(parameters.VSCODE_TEST_IDS, \'smoke-agents-kerberos-pac-proxy\')) }}'],
-			tests: ['smoke-agents-pac-proxy', 'smoke-agents-kerberos-pac-proxy'],
-		});
 	});
 
 	test('the WSL Dev Container setup is skipped together with the Electron smoke tests', () => {
