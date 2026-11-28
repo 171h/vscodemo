@@ -231,6 +231,14 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: bash scripts/build.sh --assets
 
+      - name: Run workbench regression tests
+        working-directory: build-output/vscodium/vscode
+        run: |
+          pnpm run transpile-client
+          pnpm run test-node --runGlob '**/nativeManagedSettingsService.test.js'
+          pnpm exec playwright install chromium --only-shell
+          pnpm run test-browser-no-install --browser chromium --runGlob '**/{ribbonPart,baseIssueReporterService}.test.js'
+
   report:
     name: Report PR check
     needs: [authorize, build]
