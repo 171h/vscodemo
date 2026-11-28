@@ -30,11 +30,6 @@ docs/.vitepress/cache/
 .DS_Store
 Thumbs.db
 
-# GitHub Actions local verification secrets/env
+# 本地凭据
 .secrets
 .secrets.*
-.env.act
-.env.act.*
-
-# GitHub Actions local runner binary
-/bin/

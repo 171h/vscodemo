@@ -5,7 +5,7 @@ import fs from 'node:fs';
 const [productPath, identityLockPath] = process.argv.slice(2);
 
 if (!productPath || !identityLockPath) {
-  console.error('usage: node scripts/lib/validate-windows-product-identity.mjs <product.override.json> <windows-identity.lock.json>');
+  console.error('usage: node packages/vscodium/scripts/lib/validate-windows-product-identity.mjs <product.json> <windows-identity.lock.json>');
   process.exit(2);
 }
 

@@ -2,7 +2,10 @@
   "name": "@vscodemo/vscodium",
   "private": true,
   "scripts": {
-    "build": "bash ../../scripts/build.sh",
-    "build:assets": "bash ../../scripts/build.sh --assets"
+    "build": "node scripts/run-bash.mjs scripts/build.sh",
+    "build:prepare": "node scripts/run-bash.mjs scripts/build.sh --prepare-only",
+    "build:assets": "node scripts/run-bash.mjs scripts/build.sh --assets",
+    "release": "node scripts/run-bash.mjs scripts/release.sh",
+    "test": "node --test scripts/lib/*.test.mjs"
   }
 }

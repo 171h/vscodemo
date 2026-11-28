@@ -2,7 +2,7 @@
 # =============================================================================
 # release.sh — 发布新版本
 #
-# 用法: bash scripts/release.sh
+# 用法: pnpm release
 #
 # 流程:
 #   1. 提示用户输入 tag 版本号
@@ -18,8 +18,13 @@
 # =============================================================================
 set -euo pipefail
 
-ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
 cd "$ROOT"
+
+if [[ "${1:-}" == --help || "${1:-}" == -h ]]; then
+  echo "用法: pnpm release（交互式生成发布记录并创建发布 tag）"
+  exit 0
+fi
 
 # --- 样式常量 ---
 BOLD='\033[1m'

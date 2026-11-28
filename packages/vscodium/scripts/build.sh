@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
-# 从两个 workspace 包准备独立的发行构建目录。
+# 准备独立的发行构建目录。
 set -euo pipefail
 
-ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
 cd "$ROOT"
+SCRIPTS="$ROOT/packages/vscodium/scripts"
 STAGE="$ROOT/build-output/vscodium"
 BUILD_ASSETS="${VSCODEMO_BUILD_ASSETS:-no}"
 REUSE_SOURCE="${SKIP_SOURCE:-no}"
@@ -17,7 +18,7 @@ while [[ $# -gt 0 ]]; do
     -o|--skip-build) SKIP_BUILD=yes ;;
     --prepare-only) PREPARE_ONLY=yes ;;
     -h|--help)
-      echo "用法: bash scripts/build.sh [--assets] [--prepare-only] [--skip-source] [--skip-build]"
+      echo "用法: pnpm build [--assets] [--prepare-only] [--skip-source] [--skip-build]"
       exit 0 ;;
     *) echo "未知选项: $1" >&2; exit 2 ;;
   esac
@@ -70,7 +71,7 @@ export ELECTRON_SKIP_BINARY_DOWNLOAD=1
 export PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1
 
 identity_lock="packages/vscode/resources/win32/windows-identity.lock.json"
-node scripts/lib/validate-windows-product-identity.mjs packages/vscode/product.json "$identity_lock"
+node "$SCRIPTS/lib/validate-windows-product-identity.mjs" packages/vscode/product.json "$identity_lock"
 registered_msi="$(node -p "require('./$identity_lock').win32MsiUpgradeCode")"
 if [[ -n "${MSI_PRODUCT_UPGRADE_CODE:-}" && "$MSI_PRODUCT_UPGRADE_CODE" != "$registered_msi" ]]; then
   echo "MSI_PRODUCT_UPGRADE_CODE 必须匹配已登记的安装身份" >&2
@@ -78,7 +79,10 @@ if [[ -n "${MSI_PRODUCT_UPGRADE_CODE:-}" && "$MSI_PRODUCT_UPGRADE_CODE" != "$reg
 fi
 export MSI_PRODUCT_UPGRADE_CODE="$registered_msi"
 if [[ "$OS_NAME" == windows ]]; then
-  export WINDOWS_PRODUCT_VERSION="$(node scripts/lib/resolve-windows-product-version.mjs "$RELEASE_VERSION")"
+  if [[ "$VSCODE_ARCH" == arm64 ]]; then
+    export SHOULD_BUILD_REH=no SHOULD_BUILD_REH_WEB=no
+  fi
+  export WINDOWS_PRODUCT_VERSION="$(node "$SCRIPTS/lib/resolve-windows-product-version.mjs" "$RELEASE_VERSION")"
 fi
 
 mkdir -p "$ROOT/build-output"
@@ -89,7 +93,7 @@ if ! mkdir "$LOCK"; then
 fi
 trap 'rmdir "$LOCK"' EXIT
 
-node scripts/lib/stage-release.mjs "$REUSE_SOURCE"
+node "$SCRIPTS/lib/stage-release.mjs" "$REUSE_SOURCE"
 if [[ "$PREPARE_ONLY" == yes ]]; then
   echo "已准备发行源码: $STAGE/vscode"
   exit 0

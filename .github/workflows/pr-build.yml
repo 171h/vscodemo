@@ -231,7 +231,7 @@ jobs:
         env:
           # @vscode/ripgrep 等 postinstall 走 GitHub API 下载，避免匿名请求被限流。
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: bash scripts/build.sh --assets
+        run: pnpm build:assets
 
       - name: Run workbench regression tests
         working-directory: build-output/vscodium/vscode

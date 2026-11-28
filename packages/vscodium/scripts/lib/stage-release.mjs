@@ -3,7 +3,7 @@ import { execFileSync } from 'node:child_process';
 import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 
-const root = path.resolve(import.meta.dirname, '../..');
+const root = path.resolve(import.meta.dirname, '../../../..');
 const stage = path.join(root, 'build-output', 'vscodium');
 const releaseMetadata = path.join(stage, '.vscodemo-build.json');
 const cloudsolvePath = 'packages/cloudsolve';
