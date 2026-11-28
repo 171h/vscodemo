@@ -142,7 +142,7 @@ const electronAssetResolver = electronFeed
 
 export const config = {
 	version: electronVersion,
-	productAppName: product.nameLong,
+	productAppName: product.nameShort,
 	companyName: 'Microsoft Corporation',
 	copyright: 'Copyright (C) 2026 Microsoft. All rights reserved',
 	darwinExecutable: product.nameShort,
