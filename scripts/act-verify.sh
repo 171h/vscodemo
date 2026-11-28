@@ -17,7 +17,7 @@ cd "$ROOT"
 
 DEFAULT_WORKFLOW=".github/workflows/release-vscode.yml"
 DEFAULT_EVENT="workflow_dispatch"
-DEFAULT_RELEASE_TAG="$(node -p "require('./upstream.lock.json').vscodium.release" 2>/dev/null || printf '1.126.04524')"
+DEFAULT_RELEASE_TAG="$(git describe --tags --match 'v[0-9]*' --abbrev=0 HEAD 2>/dev/null || true)"
 DEFAULT_ACT_IMAGE="ghcr.io/catthehacker/ubuntu:act-22.04"
 
 WORKFLOW="$DEFAULT_WORKFLOW"

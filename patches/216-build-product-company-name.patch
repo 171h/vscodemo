@@ -5,14 +5,15 @@
 VSCodium prepare_vscode.sh 会在用户补丁应用后改写回退文本，但 VSCodemo 的
 product.companyName / product.copyright 仍优先。
 
-Baseline: vscode 1.126.0，已先应用 100-build-darwin-app-name.patch。
+Baseline: vscode 1.143.1，已先应用 100-build-darwin-app-name.patch。
 
 diff --git a/build/lib/electron.ts b/build/lib/electron.ts
+index cad3da8674470795b776eeabb0cab7981c013bb0..626ff827679af2c1a6626dae7c3868203cecde62 100644
 --- a/build/lib/electron.ts
 +++ b/build/lib/electron.ts
-@@ -107,7 +107,7 @@ export const config = {
+@@ -143,8 +143,8 @@ const electronAssetResolver = electronFeed
+ export const config = {
  	version: electronVersion,
- 	tag: product.electronRepository ? `v${electronVersion}-${msBuildId}` : undefined,
  	productAppName: product.nameShort,
 -	companyName: 'Microsoft Corporation',
 -	copyright: 'Copyright (C) 2026 Microsoft. All rights reserved',
@@ -20,3 +21,4 @@ diff --git a/build/lib/electron.ts b/build/lib/electron.ts
 +	copyright: product.copyright ?? 'Copyright (C) 2026 Microsoft. All rights reserved',
  	darwinExecutable: product.nameShort,
  	darwinIcon: 'resources/darwin/code.icns',
+ 	darwinBundleIdentifier: product.darwinBundleIdentifier,

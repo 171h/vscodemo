@@ -146,12 +146,7 @@ export BUILD_SOURCEVERSION_DATE="${BUILD_SOURCEVERSION_DATE:-$(git log -1 --form
 export DISABLE_UPDATE="${DISABLE_UPDATE:-yes}"
 export NODE_OPTIONS="${NODE_OPTIONS:---max-old-space-size=8192}"
 
-# VS Code 1.126 的 minifyTask 会通过 map-stream 无上限并发调用 esbuild；
-# Windows hosted runner 容易因此耗尽可提交内存。补丁 218 读取并发上限。
-# 不要在这里全局设置 GOMEMLIMIT：tsgo 同样是 Go 程序，过低的软限制会让
-# compile-src 因频繁 GC 显著变慢。
 if [[ "$OS_NAME" == "windows" ]]; then
-  export VSCODE_MINIFY_CONCURRENCY="${VSCODE_MINIFY_CONCURRENCY:-4}"
   export WINDOWS_PRODUCT_VERSION="$(node scripts/lib/resolve-windows-product-version.mjs "$RELEASE_VERSION")"
   echo "==> Windows 数字产品版本: ${WINDOWS_PRODUCT_VERSION}（发布版本: ${RELEASE_VERSION}）"
 fi

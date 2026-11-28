@@ -7,12 +7,13 @@ VSCodium 构建链（build_cli.sh、prepare_assets.sh）假定包名为 ${nameSh
 一致）；nameLong 仍用于 About 对话框等 UI 展示，品牌文案不受影响。
 
 diff --git a/build/lib/electron.ts b/build/lib/electron.ts
+index 27151cc45465dcf9f8297ac39c026db7169257fc..cad3da8674470795b776eeabb0cab7981c013bb0 100644
 --- a/build/lib/electron.ts
 +++ b/build/lib/electron.ts
-@@ -106,7 +106,7 @@ const { electronVersion, msBuildId } = util.getElectronVersion();
+@@ -142,7 +142,7 @@ const electronAssetResolver = electronFeed
+ 
  export const config = {
  	version: electronVersion,
- 	tag: product.electronRepository ? `v${electronVersion}-${msBuildId}` : undefined,
 -	productAppName: product.nameLong,
 +	productAppName: product.nameShort,
  	companyName: 'Microsoft Corporation',

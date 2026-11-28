@@ -4,15 +4,18 @@ on:
   workflow_dispatch:
     inputs:
       release_tag:
-        description: GitHub Release tag
-        required: true
-        default: "1.126.04524"
+        description: Existing GitHub Release tag (required when publishing)
+        type: string
+      build_only:
+        description: Verify assets from the selected ref without publishing
+        type: boolean
+        default: false
   push:
     tags:
       - "v*"
 
 permissions:
-  contents: write
+  contents: read
 
 env:
   ACTIONS_ALLOW_USE_UNSECURE_NODE_VERSION: true
@@ -30,9 +33,82 @@ env:
   VSCODEMO_BUILD_UNSIGNED_DMG: "yes"
 
 jobs:
+  metadata:
+    name: Resolve release metadata
+    runs-on: ubuntu-22.04
+    permissions:
+      contents: read
+    outputs:
+      tag: ${{ steps.release.outputs.tag }}
+      version: ${{ steps.release.outputs.version }}
+      commit: ${{ steps.release.outputs.commit }}
+      date: ${{ steps.release.outputs.date }}
+      publish: ${{ steps.release.outputs.publish }}
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Resolve release tag
+        id: release
+        shell: bash
+        env:
+          REQUESTED_RELEASE_TAG: ${{ inputs.release_tag }}
+          BUILD_ONLY: ${{ inputs.build_only }}
+        run: |
+          set -euo pipefail
+          if [[ "$GITHUB_EVENT_NAME" == "workflow_dispatch" && "$BUILD_ONLY" == "true" ]]; then
+            version="$(node -p "require('./upstream.lock.json').vscodium.release")"
+            {
+              echo "tag=v${version}"
+              echo "version=$version"
+              echo "commit=$(git rev-parse HEAD)"
+              echo "date=$(git log -1 --format=%cI HEAD)"
+              echo "publish=false"
+            } >> "$GITHUB_OUTPUT"
+            exit 0
+          elif [[ "$GITHUB_EVENT_NAME" == "push" ]]; then
+            tag="$GITHUB_REF_NAME"
+          else
+            tag="$REQUESTED_RELEASE_TAG"
+          fi
+          if [[ ! "$tag" =~ ^v?[0-9]+\.[0-9]+\.[0-9]+([-+][0-9A-Za-z.-]+)?$ ]]; then
+            echo "Invalid release tag: $tag" >&2
+            exit 1
+          fi
+
+          if ! commit="$(git rev-parse --verify "refs/tags/${tag}^{commit}" 2>/dev/null)"; then
+            if [[ "$tag" != v* ]] && commit="$(git rev-parse --verify "refs/tags/v${tag}^{commit}" 2>/dev/null)"; then
+              tag="v${tag}"
+            else
+              echo "Release tag not found: $tag" >&2
+              exit 1
+            fi
+          fi
+          {
+            echo "tag=$tag"
+            echo "version=${tag#v}"
+            echo "commit=$commit"
+            echo "date=$(git log -1 --format=%cI "$commit")"
+            echo "publish=true"
+          } >> "$GITHUB_OUTPUT"
+
   build:
     name: Build ${{ matrix.name }}
+    needs: metadata
     runs-on: ${{ matrix.runner }}
+    env:
+      OS_NAME: ${{ matrix.platform }}
+      RELEASE_TAG: ${{ needs.metadata.outputs.tag }}
+      RELEASE_VERSION: ${{ needs.metadata.outputs.version }}
+      VSCODEMO_BUILD_COMMIT: ${{ needs.metadata.outputs.commit }}
+      VSCODEMO_BUILD_DATE: ${{ needs.metadata.outputs.date }}
+      VSCODEMO_RELEASE_TAG: ${{ needs.metadata.outputs.tag }}
+      VSCODEMO_RELEASE_VERSION: ${{ needs.metadata.outputs.version }}
+      BUILD_SOURCEVERSION: ${{ needs.metadata.outputs.commit }}
+      BUILD_SOURCEVERSION_DATE: ${{ needs.metadata.outputs.date }}
     timeout-minutes: 720
     defaults:
       run:
@@ -57,43 +133,11 @@ jobs:
           #   artifact: VSCodemo-darwin-x64
 
     steps:
-      - name: Checkout repository
+      - name: Checkout release source
         uses: actions/checkout@v4
         with:
+          ref: ${{ needs.metadata.outputs.commit }}
           submodules: recursive
-          fetch-depth: 0
-
-      - name: Resolve release metadata
-        run: |
-          set -euo pipefail
-          if [[ "${GITHUB_REF_TYPE}" == "tag" ]]; then
-            RELEASE_TAG="${GITHUB_REF_NAME}"
-          else
-            RELEASE_TAG="${{ github.event.inputs.release_tag }}"
-          fi
-          if [[ ! "${RELEASE_TAG}" =~ ^v?[0-9]+\.[0-9]+\.[0-9]+([-+][0-9A-Za-z.-]+)?$ ]]; then
-            echo "Invalid release tag: ${RELEASE_TAG}" >&2
-            exit 1
-          fi
-          if ! VSCODEMO_BUILD_COMMIT="$(git rev-parse "${RELEASE_TAG}^{commit}" 2>/dev/null)"; then
-            if [[ "${RELEASE_TAG}" != v* ]] && VSCODEMO_BUILD_COMMIT="$(git rev-parse "v${RELEASE_TAG}^{commit}" 2>/dev/null)"; then
-              RELEASE_TAG="v${RELEASE_TAG}"
-            else
-              echo "Release tag not found: ${RELEASE_TAG}" >&2
-              exit 1
-            fi
-          fi
-          VSCODEMO_BUILD_DATE="$(git log -1 --format=%cI "${VSCODEMO_BUILD_COMMIT}")"
-          RELEASE_VERSION="${RELEASE_TAG#v}"
-          echo "RELEASE_TAG=${RELEASE_TAG}" >> "${GITHUB_ENV}"
-          echo "RELEASE_VERSION=${RELEASE_VERSION}" >> "${GITHUB_ENV}"
-          echo "VSCODEMO_RELEASE_TAG=${RELEASE_TAG}" >> "${GITHUB_ENV}"
-          echo "VSCODEMO_RELEASE_VERSION=${RELEASE_VERSION}" >> "${GITHUB_ENV}"
-          echo "VSCODEMO_BUILD_COMMIT=${VSCODEMO_BUILD_COMMIT}" >> "${GITHUB_ENV}"
-          echo "VSCODEMO_BUILD_DATE=${VSCODEMO_BUILD_DATE}" >> "${GITHUB_ENV}"
-          echo "BUILD_SOURCEVERSION=${VSCODEMO_BUILD_COMMIT}" >> "${GITHUB_ENV}"
-          echo "BUILD_SOURCEVERSION_DATE=${VSCODEMO_BUILD_DATE}" >> "${GITHUB_ENV}"
-          echo "OS_NAME=${{ matrix.platform }}" >> "${GITHUB_ENV}"
 
       - name: Setup Node.js
         uses: actions/setup-node@v4
@@ -199,53 +243,30 @@ jobs:
     # Disabled while the release workflow is Windows-only.
     # Remove this guard after restoring the Linux matrix/source artifact above.
     if: ${{ false }}
-    needs: build
+    needs: [metadata, build]
     runs-on: ubuntu-22.04
     timeout-minutes: 360
     defaults:
       run:
         shell: bash
     env:
+      RELEASE_TAG: ${{ needs.metadata.outputs.tag }}
+      RELEASE_VERSION: ${{ needs.metadata.outputs.version }}
+      VSCODEMO_BUILD_COMMIT: ${{ needs.metadata.outputs.commit }}
+      VSCODEMO_BUILD_DATE: ${{ needs.metadata.outputs.date }}
+      VSCODEMO_RELEASE_TAG: ${{ needs.metadata.outputs.tag }}
+      VSCODEMO_RELEASE_VERSION: ${{ needs.metadata.outputs.version }}
+      BUILD_SOURCEVERSION: ${{ needs.metadata.outputs.commit }}
+      BUILD_SOURCEVERSION_DATE: ${{ needs.metadata.outputs.date }}
       OS_NAME: alpine
       VSCODE_ARCH: x64
 
     steps:
-      - name: Checkout repository
+      - name: Checkout release source
         uses: actions/checkout@v4
         with:
+          ref: ${{ needs.metadata.outputs.commit }}
           submodules: recursive
-          fetch-depth: 0
-
-      - name: Resolve release metadata
-        run: |
-          set -euo pipefail
-          if [[ "${GITHUB_REF_TYPE}" == "tag" ]]; then
-            RELEASE_TAG="${GITHUB_REF_NAME}"
-          else
-            RELEASE_TAG="${{ github.event.inputs.release_tag }}"
-          fi
-          if [[ ! "${RELEASE_TAG}" =~ ^v?[0-9]+\.[0-9]+\.[0-9]+([-+][0-9A-Za-z.-]+)?$ ]]; then
-            echo "Invalid release tag: ${RELEASE_TAG}" >&2
-            exit 1
-          fi
-          if ! VSCODEMO_BUILD_COMMIT="$(git rev-parse "${RELEASE_TAG}^{commit}" 2>/dev/null)"; then
-            if [[ "${RELEASE_TAG}" != v* ]] && VSCODEMO_BUILD_COMMIT="$(git rev-parse "v${RELEASE_TAG}^{commit}" 2>/dev/null)"; then
-              RELEASE_TAG="v${RELEASE_TAG}"
-            else
-              echo "Release tag not found: ${RELEASE_TAG}" >&2
-              exit 1
-            fi
-          fi
-          VSCODEMO_BUILD_DATE="$(git log -1 --format=%cI "${VSCODEMO_BUILD_COMMIT}")"
-          RELEASE_VERSION="${RELEASE_TAG#v}"
-          echo "RELEASE_TAG=${RELEASE_TAG}" >> "${GITHUB_ENV}"
-          echo "RELEASE_VERSION=${RELEASE_VERSION}" >> "${GITHUB_ENV}"
-          echo "VSCODEMO_RELEASE_TAG=${RELEASE_TAG}" >> "${GITHUB_ENV}"
-          echo "VSCODEMO_RELEASE_VERSION=${RELEASE_VERSION}" >> "${GITHUB_ENV}"
-          echo "VSCODEMO_BUILD_COMMIT=${VSCODEMO_BUILD_COMMIT}" >> "${GITHUB_ENV}"
-          echo "VSCODEMO_BUILD_DATE=${VSCODEMO_BUILD_DATE}" >> "${GITHUB_ENV}"
-          echo "BUILD_SOURCEVERSION=${VSCODEMO_BUILD_COMMIT}" >> "${GITHUB_ENV}"
-          echo "BUILD_SOURCEVERSION_DATE=${VSCODEMO_BUILD_DATE}" >> "${GITHUB_ENV}"
 
       - name: Setup Node.js
         uses: actions/setup-node@v4
@@ -324,48 +345,16 @@ jobs:
     # Disabled while the release workflow is Windows-only.
     # Remove this guard after restoring the Linux x64 artifact above.
     if: ${{ false }}
-    needs: build
+    needs: [metadata, build]
     runs-on: ubuntu-22.04
     timeout-minutes: 180
 
     steps:
-      - name: Checkout repository
+      - name: Checkout release source
         uses: actions/checkout@v4
         with:
+          ref: ${{ needs.metadata.outputs.commit }}
           submodules: recursive
-          fetch-depth: 0
-
-      - name: Resolve release metadata
-        shell: bash
-        run: |
-          set -euo pipefail
-          if [[ "${GITHUB_REF_TYPE}" == "tag" ]]; then
-            RELEASE_TAG="${GITHUB_REF_NAME}"
-          else
-            RELEASE_TAG="${{ github.event.inputs.release_tag }}"
-          fi
-          if [[ ! "${RELEASE_TAG}" =~ ^v?[0-9]+\.[0-9]+\.[0-9]+([-+][0-9A-Za-z.-]+)?$ ]]; then
-            echo "Invalid release tag: ${RELEASE_TAG}" >&2
-            exit 1
-          fi
-          if ! VSCODEMO_BUILD_COMMIT="$(git rev-parse "${RELEASE_TAG}^{commit}" 2>/dev/null)"; then
-            if [[ "${RELEASE_TAG}" != v* ]] && VSCODEMO_BUILD_COMMIT="$(git rev-parse "v${RELEASE_TAG}^{commit}" 2>/dev/null)"; then
-              RELEASE_TAG="v${RELEASE_TAG}"
-            else
-              echo "Release tag not found: ${RELEASE_TAG}" >&2
-              exit 1
-            fi
-          fi
-          VSCODEMO_BUILD_DATE="$(git log -1 --format=%cI "${VSCODEMO_BUILD_COMMIT}")"
-          RELEASE_VERSION="${RELEASE_TAG#v}"
-          echo "RELEASE_TAG=${RELEASE_TAG}" >> "${GITHUB_ENV}"
-          echo "RELEASE_VERSION=${RELEASE_VERSION}" >> "${GITHUB_ENV}"
-          echo "VSCODEMO_RELEASE_TAG=${RELEASE_TAG}" >> "${GITHUB_ENV}"
-          echo "VSCODEMO_RELEASE_VERSION=${RELEASE_VERSION}" >> "${GITHUB_ENV}"
-          echo "VSCODEMO_BUILD_COMMIT=${VSCODEMO_BUILD_COMMIT}" >> "${GITHUB_ENV}"
-          echo "VSCODEMO_BUILD_DATE=${VSCODEMO_BUILD_DATE}" >> "${GITHUB_ENV}"
-          echo "BUILD_SOURCEVERSION=${VSCODEMO_BUILD_COMMIT}" >> "${GITHUB_ENV}"
-          echo "BUILD_SOURCEVERSION_DATE=${VSCODEMO_BUILD_DATE}" >> "${GITHUB_ENV}"
 
       - name: Download Linux assets
         uses: actions/download-artifact@v4
@@ -409,50 +398,27 @@ jobs:
           retention-days: 14
 
   publish:
-    name: Publish GitHub Release
+    name: Verify assets and publish release
     needs:
+      - metadata
       - build
       # Linux-only release artifacts are paused while this workflow is Windows-only.
       # - alpine-reh
       # - snap
     runs-on: ubuntu-22.04
+    permissions:
+      contents: write
+    env:
+      RELEASE_TAG: ${{ needs.metadata.outputs.tag }}
+      RELEASE_VERSION: ${{ needs.metadata.outputs.version }}
+      VSCODEMO_BUILD_COMMIT: ${{ needs.metadata.outputs.commit }}
+      VSCODEMO_BUILD_DATE: ${{ needs.metadata.outputs.date }}
 
     steps:
-      - name: Checkout repository
+      - name: Checkout release source
         uses: actions/checkout@v4
         with:
-          fetch-depth: 0
-
-      - name: Resolve release metadata
-        shell: bash
-        run: |
-          set -euo pipefail
-
-          if [[ "${GITHUB_REF_TYPE}" == "tag" ]]; then
-            RELEASE_TAG="${GITHUB_REF_NAME}"
-          else
-            RELEASE_TAG="${{ github.event.inputs.release_tag }}"
-          fi
-
-          if [[ ! "${RELEASE_TAG}" =~ ^v?[0-9]+\.[0-9]+\.[0-9]+([-+][0-9A-Za-z.-]+)?$ ]]; then
-            echo "Invalid release tag: ${RELEASE_TAG}" >&2
-            exit 1
-          fi
-
-          if ! VSCODEMO_BUILD_COMMIT="$(git rev-parse "${RELEASE_TAG}^{commit}" 2>/dev/null)"; then
-            if [[ "${RELEASE_TAG}" != v* ]] && VSCODEMO_BUILD_COMMIT="$(git rev-parse "v${RELEASE_TAG}^{commit}" 2>/dev/null)"; then
-              RELEASE_TAG="v${RELEASE_TAG}"
-            else
-              echo "Release tag not found: ${RELEASE_TAG}" >&2
-              exit 1
-            fi
-          fi
-          VSCODEMO_BUILD_DATE="$(git log -1 --format=%cI "${VSCODEMO_BUILD_COMMIT}")"
-          RELEASE_VERSION="${RELEASE_TAG#v}"
-          echo "RELEASE_TAG=${RELEASE_TAG}" >> "${GITHUB_ENV}"
-          echo "RELEASE_VERSION=${RELEASE_VERSION}" >> "${GITHUB_ENV}"
-          echo "VSCODEMO_BUILD_COMMIT=${VSCODEMO_BUILD_COMMIT}" >> "${GITHUB_ENV}"
-          echo "VSCODEMO_BUILD_DATE=${VSCODEMO_BUILD_DATE}" >> "${GITHUB_ENV}"
+          ref: ${{ needs.metadata.outputs.commit }}
 
       - name: Download all release artifacts
         uses: actions/download-artifact@v4
@@ -509,6 +475,7 @@ jobs:
           exit "${missing}"
 
       - name: Publish GitHub Release
+        if: needs.metadata.outputs.publish == 'true'
         shell: bash
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -542,7 +509,7 @@ jobs:
             # 更新已存在的 release 的 notes
             gh release edit "${RELEASE_TAG}" --notes-file "${NOTES_FILE}"
           else
-            gh release create "${RELEASE_TAG}" release-assets/* \
+            gh release create "${RELEASE_TAG}" release-assets/* --verify-tag \
               --title "VSCodemo ${RELEASE_TAG}" \
               --notes-file "${NOTES_FILE}"
           fi

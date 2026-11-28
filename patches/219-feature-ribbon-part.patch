@@ -4,19 +4,20 @@ Ribbon Part 补丁：在 Banner 之后增加横跨 Workbench 的可折叠功能�
 宽度不足时先按按钮声明逐级切换为半高、三分之一高或纯图标布局，再将相近功能合并为下拉菜单，随后逐个折叠功能组；仍溢出时通过按边界显示的左右悬浮按钮滚动，且不显示横向滚动条。
 
 diff --git a/src/vs/code/electron-browser/workbench/workbench.ts b/src/vs/code/electron-browser/workbench/workbench.ts
-index 767fbe08db3c00b0d3da3e5c46843e87702b3ed6..bdc2f1954ce3cf5de71e97d553de40c289bf455f 100644
+index 5b8c2499f3bf2ad5d4f6538d1e71c5cc86546902..cf949a2f4bce79d339b63e2d5b7b6c6e31d254c4 100644
 --- a/src/vs/code/electron-browser/workbench/workbench.ts
 +++ b/src/vs/code/electron-browser/workbench/workbench.ts
-@@ -90,6 +90,8 @@
- 		// restore parts if possible (we might not always store layout info)
- 		if (data?.layoutInfo) {
+@@ -96,7 +96,8 @@ import { getPartsSplashColors, getPartsSplashLayoutMetrics } from './partsSplash
  			const { layoutInfo, colorInfo } = data;
+ 			const modernUI = layoutInfo.modernUI === true;
+ 			const { floatingMargin, floatingOuterMargin, floatingBorderWidth, floatingBorderRadius } = getPartsSplashLayoutMetrics(layoutInfo);
+-			const contentTop = layoutInfo.titleBarHeight;
 +			const ribbonHeight = layoutInfo.ribbonHeight ?? 0;
-+			const topOffset = layoutInfo.titleBarHeight + ribbonHeight;
++			const contentTop = layoutInfo.titleBarHeight + ribbonHeight;
+ 			const contentBottom = layoutInfo.statusBarHeight;
  
  			const splash = document.createElement('div');
- 			splash.id = 'monaco-parts-splash';
-@@ -145,13 +147,25 @@
+@@ -273,6 +274,18 @@ import { getPartsSplashColors, getPartsSplashLayoutMetrics } from './partsSplash
  				}
  			}
  
@@ -35,37 +36,6 @@ index 767fbe08db3c00b0d3da3e5c46843e87702b3ed6..bdc2f1954ce3cf5de71e97d553de40c2
  			// part: activity bar
  			if (layoutInfo.activityBarWidth > 0) {
  				const activityDiv = document.createElement('div');
- 				activityDiv.style.position = 'absolute';
- 				activityDiv.style.width = `${layoutInfo.activityBarWidth}px`;
--				activityDiv.style.height = `calc(100% - ${layoutInfo.titleBarHeight + layoutInfo.statusBarHeight}px)`;
--				activityDiv.style.top = `${layoutInfo.titleBarHeight}px`;
-+				activityDiv.style.height = `calc(100% - ${topOffset + layoutInfo.statusBarHeight}px)`;
-+				activityDiv.style.top = `${topOffset}px`;
- 				if (layoutInfo.sideBarSide === 'left') {
- 					activityDiv.style.left = '0';
- 				} else {
-@@ -182,8 +196,8 @@
- 				const sideDiv = document.createElement('div');
- 				sideDiv.style.position = 'absolute';
- 				sideDiv.style.width = `${layoutInfo.sideBarWidth}px`;
--				sideDiv.style.height = `calc(100% - ${layoutInfo.titleBarHeight + layoutInfo.statusBarHeight}px)`;
--				sideDiv.style.top = `${layoutInfo.titleBarHeight}px`;
-+				sideDiv.style.height = `calc(100% - ${topOffset + layoutInfo.statusBarHeight}px)`;
-+				sideDiv.style.top = `${topOffset}px`;
- 				if (layoutInfo.sideBarSide === 'left') {
- 					sideDiv.style.left = `${layoutInfo.activityBarWidth}px`;
- 				} else {
-@@ -214,8 +228,8 @@
- 				const auxSideDiv = document.createElement('div');
- 				auxSideDiv.style.position = 'absolute';
- 				auxSideDiv.style.width = `${layoutInfo.auxiliaryBarWidth}px`;
--				auxSideDiv.style.height = `calc(100% - ${layoutInfo.titleBarHeight + layoutInfo.statusBarHeight}px)`;
--				auxSideDiv.style.top = `${layoutInfo.titleBarHeight}px`;
-+				auxSideDiv.style.height = `calc(100% - ${topOffset + layoutInfo.statusBarHeight}px)`;
-+				auxSideDiv.style.top = `${topOffset}px`;
- 				if (layoutInfo.sideBarSide === 'left') {
- 					auxSideDiv.style.right = '0';
- 				} else {
 diff --git a/src/vs/platform/theme/common/themeService.ts b/src/vs/platform/theme/common/themeService.ts
 index 33fbf67cde3c073ffc5d9bebbaf50357b211da4a..ab4adce2408205afb5df9b49af5bcaa6bdfd31d9 100644
 --- a/src/vs/platform/theme/common/themeService.ts
@@ -74,7 +44,7 @@ index 33fbf67cde3c073ffc5d9bebbaf50357b211da4a..ab4adce2408205afb5df9b49af5bcaa6
  		sideBarSide: string;
  		editorPartMinWidth: number;
  		titleBarHeight: number;
-+		ribbonHeight: number;
++		ribbonHeight?: number;
  		activityBarWidth: number;
  		sideBarWidth: number;
  		auxiliaryBarWidth: number;
@@ -113,18 +83,18 @@ index 08713b71755fc0d443bf201fb7c660e3d31bc821..34835d9e172c605780b50516c1754035
  
  		layoutService.focusPart(currentlyFocusedPart ? this.findVisibleNeighbour(layoutService, currentlyFocusedPart, next) : Parts.EDITOR_PART, getActiveWindow());
 diff --git a/src/vs/workbench/browser/layout.ts b/src/vs/workbench/browser/layout.ts
-index 3480283a2177b0833bc5a497c746aa311b79a6f8..b02fbc4e7a82f2216d47392dd8bc1b57d7a2ac44 100644
+index 75f9238fd751f183b9d3dfca93f7b42483f1f9aa..2cea80fbe1801eb13a955a2727173a790ce16ceb 100644
 --- a/src/vs/workbench/browser/layout.ts
 +++ b/src/vs/workbench/browser/layout.ts
-@@ -47,6 +47,7 @@ import { AuxiliaryBarPart } from './parts/auxiliarybar/auxiliaryBarPart.js';
- import { ITelemetryService } from '../../platform/telemetry/common/telemetry.js';
+@@ -51,6 +51,7 @@ import { ITelemetryService } from '../../platform/telemetry/common/telemetry.js'
  import { IAuxiliaryWindowService } from '../services/auxiliaryWindow/browser/auxiliaryWindowService.js';
  import { CodeWindow, mainWindow } from '../../base/browser/window.js';
+ import { localize } from '../../nls.js';
 +import { IRibbonService } from './parts/ribbon/ribbonService.js';
  
  //#region Layout Implementation
  
-@@ -249,6 +250,11 @@ export abstract class Layout extends Disposable implements IWorkbenchLayoutServi
+@@ -265,6 +266,11 @@ export abstract class Layout extends Disposable implements IWorkbenchLayoutServi
  			quickPickTop = top;
  		}
  
@@ -136,7 +106,7 @@ index 3480283a2177b0833bc5a497c746aa311b79a6f8..b02fbc4e7a82f2216d47392dd8bc1b57
  		const isCommandCenterVisible = titlebarVisible && this.configurationService.getValue<boolean>(LayoutSettings.COMMAND_CENTER) !== false;
  		if (isCommandCenterVisible) {
  			// If the command center is visible then the quickinput
-@@ -268,6 +274,7 @@ export abstract class Layout extends Disposable implements IWorkbenchLayoutServi
+@@ -284,6 +290,7 @@ export abstract class Layout extends Disposable implements IWorkbenchLayoutServi
  
  	private titleBarPartView!: ISerializableView;
  	private bannerPartView!: ISerializableView;
@@ -144,7 +114,7 @@ index 3480283a2177b0833bc5a497c746aa311b79a6f8..b02fbc4e7a82f2216d47392dd8bc1b57
  	private activityBarPartView!: ISerializableView;
  	private sideBarPartView!: ISerializableView;
  	private panelPartView!: ISerializableView;
-@@ -290,6 +297,7 @@ export abstract class Layout extends Disposable implements IWorkbenchLayoutServi
+@@ -306,6 +313,7 @@ export abstract class Layout extends Disposable implements IWorkbenchLayoutServi
  	private notificationService!: INotificationService;
  	private themeService!: IThemeService;
  	private statusBarService!: IStatusbarService;
@@ -152,7 +122,7 @@ index 3480283a2177b0833bc5a497c746aa311b79a6f8..b02fbc4e7a82f2216d47392dd8bc1b57
  	private logService!: ILogService;
  	private telemetryService!: ITelemetryService;
  	private auxiliaryWindowService!: IAuxiliaryWindowService;
-@@ -330,6 +338,7 @@ export abstract class Layout extends Disposable implements IWorkbenchLayoutServi
+@@ -346,6 +354,7 @@ export abstract class Layout extends Disposable implements IWorkbenchLayoutServi
  		this.notificationService = accessor.get(INotificationService);
  		this.statusBarService = accessor.get(IStatusbarService);
  		accessor.get(IBannerService);
@@ -160,7 +130,7 @@ index 3480283a2177b0833bc5a497c746aa311b79a6f8..b02fbc4e7a82f2216d47392dd8bc1b57
  
  		// Listeners
  		this.registerLayoutListeners();
-@@ -1284,6 +1293,9 @@ export abstract class Layout extends Disposable implements IWorkbenchLayoutServi
+@@ -1325,6 +1334,9 @@ export abstract class Layout extends Disposable implements IWorkbenchLayoutServi
  			case Parts.STATUSBAR_PART:
  				this.statusBarService.getPart(container).focus();
  				break;
@@ -170,7 +140,7 @@ index 3480283a2177b0833bc5a497c746aa311b79a6f8..b02fbc4e7a82f2216d47392dd8bc1b57
  			default: {
  				container?.focus();
  			}
-@@ -1345,6 +1357,8 @@ export abstract class Layout extends Disposable implements IWorkbenchLayoutServi
+@@ -1386,6 +1398,8 @@ export abstract class Layout extends Disposable implements IWorkbenchLayoutServi
  				return !this.stateModel.getRuntimeValue(LayoutStateKeys.EDITOR_HIDDEN);
  			case Parts.BANNER_PART:
  				return this.initialized ? this.workbenchGrid.isViewVisible(this.bannerPartView) : false;
@@ -179,7 +149,7 @@ index 3480283a2177b0833bc5a497c746aa311b79a6f8..b02fbc4e7a82f2216d47392dd8bc1b57
  			default:
  				return false; // any other part cannot be hidden
  		}
-@@ -1387,6 +1401,7 @@ export abstract class Layout extends Disposable implements IWorkbenchLayoutServi
+@@ -1428,6 +1442,7 @@ export abstract class Layout extends Disposable implements IWorkbenchLayoutServi
  
  			const takenHeight =
  				(this.isVisible(Parts.TITLEBAR_PART, targetWindow) ? this.titleBarPartView.minimumHeight : 0) +
@@ -187,7 +157,7 @@ index 3480283a2177b0833bc5a497c746aa311b79a6f8..b02fbc4e7a82f2216d47392dd8bc1b57
  				(this.isVisible(Parts.STATUSBAR_PART, targetWindow) ? this.statusBarPartView.minimumHeight : 0) +
  				(this.isVisible(Parts.PANEL_PART) && isPanelHorizontal ? this.panelPartView.minimumHeight : 0);
  
-@@ -1603,6 +1618,7 @@ export abstract class Layout extends Disposable implements IWorkbenchLayoutServi
+@@ -1644,6 +1659,7 @@ export abstract class Layout extends Disposable implements IWorkbenchLayoutServi
  	protected createWorkbenchLayout(): void {
  		const titleBar = this.getPart(Parts.TITLEBAR_PART);
  		const bannerPart = this.getPart(Parts.BANNER_PART);
@@ -195,7 +165,7 @@ index 3480283a2177b0833bc5a497c746aa311b79a6f8..b02fbc4e7a82f2216d47392dd8bc1b57
  		const editorPart = this.getPart(Parts.EDITOR_PART);
  		const activityBar = this.getPart(Parts.ACTIVITYBAR_PART);
  		const panelPart = this.getPart(Parts.PANEL_PART);
-@@ -1613,6 +1629,7 @@ export abstract class Layout extends Disposable implements IWorkbenchLayoutServi
+@@ -1654,6 +1670,7 @@ export abstract class Layout extends Disposable implements IWorkbenchLayoutServi
  		// View references for all parts
  		this.titleBarPartView = titleBar;
  		this.bannerPartView = bannerPart;
@@ -203,7 +173,7 @@ index 3480283a2177b0833bc5a497c746aa311b79a6f8..b02fbc4e7a82f2216d47392dd8bc1b57
  		this.sideBarPartView = sideBar;
  		this.activityBarPartView = activityBar;
  		this.editorPartView = editorPart;
-@@ -1623,6 +1640,7 @@ export abstract class Layout extends Disposable implements IWorkbenchLayoutServi
+@@ -1664,6 +1681,7 @@ export abstract class Layout extends Disposable implements IWorkbenchLayoutServi
  		const viewMap: Record<string, ISerializableView> = {
  			[Parts.ACTIVITYBAR_PART]: this.activityBarPartView,
  			[Parts.BANNER_PART]: this.bannerPartView,
@@ -211,7 +181,7 @@ index 3480283a2177b0833bc5a497c746aa311b79a6f8..b02fbc4e7a82f2216d47392dd8bc1b57
  			[Parts.TITLEBAR_PART]: this.titleBarPartView,
  			[Parts.EDITOR_PART]: this.editorPartView,
  			[Parts.PANEL_PART]: this.panelPartView,
-@@ -1643,7 +1661,7 @@ export abstract class Layout extends Disposable implements IWorkbenchLayoutServi
+@@ -1684,7 +1702,7 @@ export abstract class Layout extends Disposable implements IWorkbenchLayoutServi
  		this.workbenchGrid = workbenchGrid;
  		this.workbenchGrid.edgeSnapping = this.state.runtime.mainWindowFullscreen;
  
@@ -220,7 +190,7 @@ index 3480283a2177b0833bc5a497c746aa311b79a6f8..b02fbc4e7a82f2216d47392dd8bc1b57
  			this._register(part.onDidVisibilityChange(visible => {
  				if (!this.inMaximizedAuxiliaryBarTransition) {
  
-@@ -2452,7 +2470,7 @@ export abstract class Layout extends Disposable implements IWorkbenchLayoutServi
+@@ -2534,7 +2552,7 @@ export abstract class Layout extends Disposable implements IWorkbenchLayoutServi
  
  		for (const neighborView of neighborViews) {
  			const neighborPart =
@@ -229,7 +199,7 @@ index 3480283a2177b0833bc5a497c746aa311b79a6f8..b02fbc4e7a82f2216d47392dd8bc1b57
  					.find(partId => this.getPart(partId) === neighborView && this.isVisible(partId, mainWindow));
  
  			if (neighborPart !== undefined) {
-@@ -2593,9 +2611,10 @@ export abstract class Layout extends Disposable implements IWorkbenchLayoutServi
+@@ -2675,9 +2693,10 @@ export abstract class Layout extends Disposable implements IWorkbenchLayoutServi
  
  		const titleBarHeight = this.titleBarPartView.minimumHeight;
  		const bannerHeight = this.bannerPartView.minimumHeight;
@@ -241,7 +211,7 @@ index 3480283a2177b0833bc5a497c746aa311b79a6f8..b02fbc4e7a82f2216d47392dd8bc1b57
  
  		const titleAndBanner: ISerializedNode[] = [
  			{
-@@ -2661,6 +2680,12 @@ export abstract class Layout extends Disposable implements IWorkbenchLayoutServi
+@@ -2743,6 +2762,12 @@ export abstract class Layout extends Disposable implements IWorkbenchLayoutServi
  				size: width,
  				data: [
  					...(this.shouldShowBannerFirst() ? titleAndBanner.reverse() : titleAndBanner),
