@@ -114,13 +114,6 @@ export enum ChatConfiguration {
 	GrowthNotificationEnabled = 'chat.growthNotification.enabled',
 	ChatClosedPromoNotification = 'chat.closedPromoNotification',
 	TitleBarSignInEnabled = 'chat.titleBar.signIn.enabled',
-	WelcomePageSignInEnabled = 'chat.welcomePage.signIn.enabled',
-	TitleBarOpenInAgentsWindowEnabled = 'chat.titleBar.openInAgentsWindow.enabled',
-	OpenInAgentsWindowTransferDraft = 'chat.experimental.openInAgentsWindow.transferDraft',
-	AgentsParallelWorkBannerEnabled = 'chat.agentsParallelWorkBanner.enabled',
-	AgentsWindowBannerEnabled = 'chat.agentsWindowBanner.enabled',
-	AgentsWindowBannerDeveloperMode = 'chat.agentsWindowBanner.developerMode',
-	AgentsWindowBannerRevealCurrentSession = 'chat.agentsWindowBanner.revealCurrentSession',
 	CopilotHarnessIntroductionMode = 'chat.copilotHarnessIntroduction.mode',
 	HarnessSwitchFeedbackSurveyEnabled = 'chat.harnessSwitchFeedbackSurvey.enabled',
 
@@ -151,8 +144,6 @@ export enum ChatConfiguration {
 	DefaultToCopilotHarness = 'chat.defaultToCopilotHarness',
 	TemporaryDefaultToLocalHarness = 'chat.temporaryDefaultToLocalHarness',
 	EditorLocalAgentEnabled = 'chat.editor.localAgent.enabled',
-	AgentsHandoffTipMode = 'chat.agentsHandoffTip.mode',
-	AgentsHandoffTipDelaySeconds = 'chat.agentsHandoffTip.delaySeconds',
 	BtwTipEnabled = 'chat.btwTip.enabled',
 	CopilotCliCommandEnabled = 'chat.copilotCliCommand.enabled',
 
@@ -187,7 +178,6 @@ export const enum ChatClosedPromoNotification {
 }
 
 export const AGENT_SESSION_CLEANUP_SETTINGS_TAG = 'agentSessionCleanup';
-export const DEFAULT_AGENTS_HANDOFF_TIP_DELAY_SECONDS = 5;
 
 /**
  * The "kind" of agents for custom agents.
@@ -677,10 +667,9 @@ export function getAgentHostSessionResource(resource: URI): URI {
 	return resource.with({ query, fragment: '' });
 }
 
-export const OPEN_WORKSPACE_IN_AGENTS_WINDOW_COMMAND_ID = 'workbench.action.openWorkspaceInAgentsWindow';
 export const OPEN_AGENTS_WINDOW_COMMAND_ID = 'workbench.action.openAgentsWindow';
 export { AGENTS_WINDOW_TOTAL_SESSIONS_STORAGE_KEY } from '../../../../platform/chat/common/agentsWindowInvitation.js';
-export const OPEN_AGENTS_WINDOW_PRECONDITION = ContextKeyExpr.and(
+export const CHAT_IN_EDITOR_PRECONDITION = ContextKeyExpr.and(
 	ChatEntitlementContextKeys.Setup.hidden.negate(),
 	ChatEntitlementContextKeys.Setup.disabledInWorkspace.negate(),
 	IsSessionsWindowContext.negate(),
