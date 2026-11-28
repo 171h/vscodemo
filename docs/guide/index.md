@@ -28,9 +28,17 @@ CloudSolve 随桌面宿主加载，扩展 ID 为 `171h.cloudsolve`。构建读�
 
 扩展目录保留主题与图标、Markdown 编辑和预览（含公式和 Mermaid）、JSON/JSONC 校验与配置编辑，以及日志、差异和搜索结果显示。HTML、CSS、JavaScript、TypeScript 和 XML 保留语法定义，供 Markdown 和 VS Code API 测试使用。扩展开发宿主调试使用随产品声明的 JavaScript 调试器。
 
-显示语言通过命令面板的 `Configure Display Language` 安装或切换。语言包由扩展市场提供。API 测试扩展和远程测试解析器保留在源码树，供测试运行器使用。客户端宿主停用依赖 GitHub 认证扩展的默认聊天登录。
+显示语言通过命令面板的 `Configure Display Language` 安装或切换。语言包由扩展市场提供。API 测试扩展和远程测试解析器保留在源码树，供测试运行器使用。客户端宿主内置 GitHub 认证扩展，供扩展请求 GitHub 会话或作为自有认证的开发基础。默认聊天登录保持停用。
 
 CloudSolve 和图标仓库都需要读取权限。修改子模块中的源码后，可在仓库根目录运行 `pnpm -C packages/vscode run gulp build-cloudsolve-extension` 重新打包，然后重载宿主。升级时检出目标提交，在父仓库提交 `packages/cloudsolve` 的 gitlink 变更。
+
+## 账号认证
+
+宿主处理账户菜单和会话访问授权，认证扩展通过 `vscode.authentication.registerAuthenticationProvider` 提供登录、查询和退出会话，其他扩展通过 `vscode.authentication.getSession` 请求会话。
+
+GitHub 认证扩展源码位于 `packages/vscode/extensions/github-authentication`。在 `src/extension.ts` 注册认证提供者，`src/github.ts` 管理会话，`src/flows.ts` 和 `src/githubServer.ts` 处理现有 OAuth 流程和服务端请求。接入自有服务时，可从这些文件拆出对应实现，并为自有提供者设置独立的 ID。
+
+开发时可在根目录运行 `pnpm dev:gulp compile-extension:github-authentication`，并通过 `pnpm test:extension -l github-authentication` 执行扩展宿主测试。
 
 ## 根目录命令
 

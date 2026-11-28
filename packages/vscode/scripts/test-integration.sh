@@ -78,7 +78,7 @@ while [[ $# -gt 0 ]]; do
 done
 
 # Known suite names (used for help text and validation)
-KNOWN_SUITES="api-folder api-workspace markdown configuration-editing json"
+KNOWN_SUITES="api-folder api-workspace markdown configuration-editing github-authentication json"
 
 if $HELP; then
 	echo "Usage: $0 [options]"
@@ -252,6 +252,12 @@ fi
 if should_run_suite configuration-editing; then
 start_suite "Configuration editing tests"
 pnpm run test-extension -- -l configuration-editing "${GREP_ARGS[@]}"
+kill_app
+fi
+
+if should_run_suite github-authentication; then
+start_suite "GitHub Authentication tests"
+pnpm run test-extension -- -l github-authentication "${GREP_ARGS[@]}"
 kill_app
 fi
 

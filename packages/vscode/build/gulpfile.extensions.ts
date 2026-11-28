@@ -55,6 +55,7 @@ function onExtensionCompilationEnd(): void {
 // });
 const compilations = [
 	'extensions/configuration-editing/tsconfig.json',
+	'extensions/github-authentication/tsconfig.json',
 	'extensions/json-language-features/client/tsconfig.json',
 	'extensions/json-language-features/server/tsconfig.json',
 	'extensions/markdown-language-features/tsconfig.json',
