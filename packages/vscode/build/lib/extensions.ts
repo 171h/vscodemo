@@ -308,16 +308,10 @@ export function fromGithub({ name, version, repo, sha256, metadata }: IExtension
  * All extensions that are known to have some native component and thus must be built on the
  * platform that is being built.
  */
-const nativeExtensions = [
-	'git',
-	'microsoft-authentication',
-];
+const nativeExtensions = new Set<string>();
 
 const excludedExtensions = [
-	'copilot',
 	'vscode-api-tests',
-	'vscode-colorize-tests',
-	'vscode-colorize-perf-tests',
 	'vscode-test-resolver',
 	'ms-vscode.node-debug',
 	'ms-vscode.node-debug2',
@@ -409,7 +403,9 @@ export function packageAllLocalExtensionsStream(forWeb: boolean): Stream {
  * @param native build the extensions that are marked as having native dependencies
  */
 function doPackageLocalExtensionsStream(forWeb: boolean, native: boolean): Stream {
-	const nativeExtensionsSet = new Set(nativeExtensions);
+	if (native && nativeExtensions.size === 0) {
+		return es.readArray([]);
+	}
 	const localExtensionsDescriptions = (
 		(glob.sync('extensions/*/package.json') as string[])
 			.map(manifestPath => {
@@ -418,7 +414,7 @@ function doPackageLocalExtensionsStream(forWeb: boolean, native: boolean): Strea
 				const extensionName = path.basename(extensionPath);
 				return { name: extensionName, path: extensionPath, manifestPath: absoluteManifestPath };
 			})
-			.filter(({ name }) => native ? nativeExtensionsSet.has(name) : !nativeExtensionsSet.has(name))
+			.filter(({ name }) => native ? nativeExtensions.has(name) : !nativeExtensions.has(name))
 			.filter(({ name }) => excludedExtensions.indexOf(name) === -1)
 			.filter(({ name }) => builtInExtensions.every(b => b.name !== name))
 			.filter(({ manifestPath }) => (forWeb ? isWebExtension(require(manifestPath)) : true))
@@ -456,33 +452,6 @@ function doPackageLocalExtensionsStream(forWeb: boolean, native: boolean): Strea
 		result
 			.pipe(util2.setExecutableBit(['**/*.sh']))
 	);
-}
-
-/**
- * Package the built-in copilot extension specifically.
- * This is used by non-CI local builds where copilot is not downloaded as a VSIX
- * but must be compiled from source and included in the build.
- */
-export function packageCopilotExtensionStream(): Stream {
-	const extensionPath = path.join(root, 'extensions', 'copilot');
-	if (!fs.existsSync(extensionPath)) {
-		return es.readArray([]);
-	}
-
-	const localExtensionsStream = minifyExtensionResources(
-		fromLocal(extensionPath, false)
-			.pipe(rename(p => p.dirname = `extensions/copilot/${p.dirname}`))
-	);
-
-	const productionDependencies = getProductionDependencies('extensions/copilot');
-	const dependenciesSrc = productionDependencies.map(d => path.relative(root, d)).map(d => [`${d}/**`, `!${d}/**/{test,tests}/**`]).flat();
-
-	return es.merge(
-		localExtensionsStream,
-		gulp.src(dependenciesSrc, { base: '.' })
-			.pipe(util2.cleanNodeModules(path.join(root, 'build', '.moduleignore')))
-			.pipe(util2.cleanNodeModules(path.join(root, 'build', `.moduleignore.${process.platform}`)))
-	).pipe(util2.setExecutableBit(['**/*.sh']));
 }
 
 export function packageMarketplaceExtensionsStream(forWeb: boolean): Stream {
@@ -621,14 +590,11 @@ export async function esbuildExtensions(taskName: string, isWatch: boolean, scri
 
 // Additional projects to run esbuild on. These typically build code for webviews
 const esbuildMediaScripts: { script: string; tsconfig: string }[] = [
-	{ script: 'ipynb/esbuild.notebook.mts', tsconfig: 'ipynb/notebook-src/tsconfig.json' },
 	{ script: 'markdown-language-features/esbuild.notebook.mts', tsconfig: 'markdown-language-features/notebook/tsconfig.json' },
 	{ script: 'markdown-language-features/esbuild.webview.mts', tsconfig: 'markdown-language-features/preview-src/tsconfig.json' },
 	{ script: 'markdown-language-features/esbuild.markdownEditor.mts', tsconfig: 'markdown-language-features/markdown-editor-src/tsconfig.json' },
 	{ script: 'markdown-math/esbuild.notebook.mts', tsconfig: 'markdown-math/notebook/tsconfig.json' },
 	{ script: 'mermaid-markdown-features/esbuild.webview.mts', tsconfig: 'mermaid-markdown-features/preview-src/tsconfig.json' },
-	{ script: 'notebook-renderers/esbuild.notebook.mts', tsconfig: 'notebook-renderers/tsconfig.json' },
-	{ script: 'simple-browser/esbuild.webview.mts', tsconfig: 'simple-browser/preview-src/tsconfig.json' },
 ];
 
 export function buildExtensionMedia(isWatch: boolean, outputRoot?: string): Promise<void> {
@@ -678,7 +644,7 @@ function watchTypeCheckExtensionMedia(tsconfigPath: string, config: { taskName: 
 
 export function getBuildRootsForExtension(extensionPath: string): string[] {
 	// These extensions split their code between a client and server folder. We should treat each as build roots
-	if (extensionPath.endsWith('css-language-features') || extensionPath.endsWith('html-language-features') || extensionPath.endsWith('json-language-features')) {
+	if (extensionPath.endsWith('json-language-features')) {
 		return [
 			path.join(extensionPath, 'client'),
 			path.join(extensionPath, 'server'),

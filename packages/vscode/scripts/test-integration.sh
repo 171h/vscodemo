@@ -78,7 +78,7 @@ while [[ $# -gt 0 ]]; do
 done
 
 # Known suite names (used for help text and validation)
-KNOWN_SUITES="api-folder api-workspace colorize terminal-suggest typescript markdown emmet git git-base ipynb notebook-renderers configuration-editing github-authentication copilot css html json"
+KNOWN_SUITES="api-folder api-workspace markdown configuration-editing json"
 
 if $HELP; then
 	echo "Usage: $0 [options]"
@@ -116,9 +116,9 @@ if $HELP; then
 	echo "  $0 --run src/vs/editor/test/browser/controller.integrationTest.ts"
 	echo "  $0 --grep 'some test name'"
 	echo "  $0 --runGlob '**/editor/**/*.integrationTest.js'"
-	echo "  $0 --suite git                             # run only Git tests"
+	echo "  $0 --suite json                            # run only JSON tests"
 	echo "  $0 --suite 'api*'                          # run API folder + workspace tests"
-	echo "  $0 --suite 'git,emmet,typescript'          # run multiple suites"
+	echo "  $0 --suite 'markdown,json'          # run multiple suites"
 	echo "  $0 --suite api-folder --grep 'some test'     # grep within a suite"
 	exit 0
 fi
@@ -197,7 +197,6 @@ fi
 
 if [[ -z "$SUITE_FILTER" ]]; then
 	start_suite "node.js integration tests"
-	node --input-type=module -e "import { getAgentHostTestProfile } from './src/vs/platform/agentHost/test/node/agentHostTestProfile.ts'; console.log('Agent Host test profile:', getAgentHostTestProfile(), '(' + (process.env.AGENT_HOST_TEST_PROFILE_REASON ?? 'default') + ')');"
 	if [[ -z "$RUN_GLOB" && -z "$RUN_FILE" ]]; then
 		# Agent Host E2E runs separately, in parallel isolated processes: scripts/test-agent-host-e2e.sh
 		./scripts/test.sh --runGlob "**/*.integrationTest.js" --excludeRunGlob "$AGENT_HOST_E2E_GLOB" "${EXTRA_ARGS[@]}"
@@ -244,57 +243,9 @@ start_suite "API tests (workspace)"
 kill_app
 fi
 
-if should_run_suite colorize; then
-start_suite "Colorize tests"
-pnpm run test-extension -- -l vscode-colorize-tests "${GREP_ARGS[@]}"
-kill_app
-fi
-
-if should_run_suite terminal-suggest; then
-start_suite "Terminal Suggest tests"
-pnpm run test-extension -- -l terminal-suggest --enable-proposed-api=vscode.vscode-api-tests "${GREP_ARGS[@]}"
-kill_app
-fi
-
-if should_run_suite typescript; then
-start_suite "TypeScript tests"
-"$INTEGRATION_TEST_ELECTRON_PATH" $ROOT/extensions/typescript-language-features/test-workspace --extensionDevelopmentPath=$ROOT/extensions/typescript-language-features --extensionTestsPath=$ROOT/extensions/typescript-language-features/out/test/unit $API_TESTS_EXTRA_ARGS
-kill_app
-fi
-
 if should_run_suite markdown; then
 start_suite "Markdown tests"
 pnpm run test-extension -- -l markdown-language-features "${GREP_ARGS[@]}"
-kill_app
-fi
-
-if should_run_suite emmet; then
-start_suite "Emmet tests"
-"$INTEGRATION_TEST_ELECTRON_PATH" $ROOT/extensions/emmet/test-workspace --extensionDevelopmentPath=$ROOT/extensions/emmet --extensionTestsPath=$ROOT/extensions/emmet/out/test $API_TESTS_EXTRA_ARGS
-kill_app
-fi
-
-if should_run_suite git; then
-start_suite "Git tests"
-"$INTEGRATION_TEST_ELECTRON_PATH" $(mktemp -d 2>/dev/null) --extensionDevelopmentPath=$ROOT/extensions/git --extensionTestsPath=$ROOT/extensions/git/out/test $API_TESTS_EXTRA_ARGS
-kill_app
-fi
-
-if should_run_suite git-base; then
-start_suite "Git Base tests"
-pnpm run test-extension -- -l git-base "${GREP_ARGS[@]}"
-kill_app
-fi
-
-if should_run_suite ipynb; then
-start_suite "Ipynb tests"
-pnpm run test-extension -- -l ipynb "${GREP_ARGS[@]}"
-kill_app
-fi
-
-if should_run_suite notebook-renderers; then
-start_suite "Notebook Output tests"
-pnpm run test-extension -- -l notebook-renderers "${GREP_ARGS[@]}"
 kill_app
 fi
 
@@ -304,29 +255,7 @@ pnpm run test-extension -- -l configuration-editing "${GREP_ARGS[@]}"
 kill_app
 fi
 
-if should_run_suite github-authentication; then
-start_suite "GitHub Authentication tests"
-pnpm run test-extension -- -l github-authentication "${GREP_ARGS[@]}"
-kill_app
-fi
-
-if should_run_suite copilot; then
-start_suite "Copilot tests"
-pnpm run test-extension -- -l copilot "${GREP_ARGS[@]}"
-kill_app
-fi
-
 # Tests standalone (CommonJS)
-
-if should_run_suite css; then
-start_suite "CSS tests"
-cd "$ROOT/extensions/css-language-features/server" && "$ROOT/scripts/node-electron.sh" test/index.js
-fi
-
-if should_run_suite html; then
-start_suite "HTML tests"
-cd "$ROOT/extensions/html-language-features/server" && "$ROOT/scripts/node-electron.sh" test/index.js
-fi
 
 if should_run_suite json; then
 start_suite "JSON tests"

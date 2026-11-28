@@ -31,24 +31,12 @@ suite('vscode API - env', () => {
 
 	test('env.remoteName', function () {
 		const remoteName = env.remoteName;
-		const knownWorkspaceExtension = extensions.getExtension('vscode.git');
-		const knownUiAndWorkspaceExtension = extensions.getExtension('vscode.media-preview');
-		if (typeof remoteName === 'undefined') {
-			// not running in remote, so we expect both extensions
-			assert.ok(knownWorkspaceExtension);
-			assert.ok(knownUiAndWorkspaceExtension);
-			assert.strictEqual(ExtensionKind.UI, knownUiAndWorkspaceExtension!.extensionKind);
-		} else if (typeof remoteName === 'string') {
-			// running in remote, so we only expect workspace extensions
-			assert.ok(knownWorkspaceExtension);
-			if (env.uiKind === UIKind.Desktop) {
-				assert.ok(!knownUiAndWorkspaceExtension); // we currently can only access extensions that run on same host
-			} else {
-				assert.ok(knownUiAndWorkspaceExtension);
-			}
-			assert.strictEqual(ExtensionKind.Workspace, knownWorkspaceExtension!.extensionKind);
-		} else {
-			assert.fail();
+		assert.ok(remoteName === undefined || typeof remoteName === 'string');
+
+		const workspaceExtension = extensions.getExtension('vscode.json-language-features');
+		assert.ok(workspaceExtension);
+		if (remoteName !== undefined && env.uiKind === UIKind.Desktop) {
+			assert.strictEqual(workspaceExtension.extensionKind, ExtensionKind.Workspace);
 		}
 	});
 

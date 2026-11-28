@@ -59,9 +59,7 @@ if defined SHOW_HELP (
 	echo   --help, -h                    show this help
 	echo.
 	echo Available suites:
-	echo   api-folder, api-workspace, colorize, terminal-suggest, typescript,
-	echo   markdown, emmet, git, git-base, ipynb, notebook-renderers,
-	echo   configuration-editing, github-authentication, copilot, css, html, json
+	echo   api-folder, api-workspace, markdown, configuration-editing, json
 	echo.
 	echo All other options are forwarded to the node.js test runner ^(see scripts\test.bat --help^).
 	echo Note: extra options are not forwarded to extension host suites ^(--suite mode^).
@@ -71,7 +69,7 @@ if defined SHOW_HELP (
 	echo   %~nx0 --run src\vs\editor\test\browser\controller.integrationTest.ts
 	echo   %~nx0 --grep "some test name"
 	echo   %~nx0 --runGlob "**\*.integrationTest.js"
-	echo   %~nx0 --suite git                             # run only Git tests
+	echo   %~nx0 --suite json                            # run only JSON tests
 	echo   %~nx0 --suite "api-folder,api-workspace"       # run multiple suites
 	echo   %~nx0 --suite api-folder --grep "some test"   # grep within a suite
 	exit /b 0
@@ -111,12 +109,12 @@ echo Storing log files into '%VSCODELOGSDIR%'.
 :: Validate --suite filter matches at least one known suite
 if defined SUITE_FILTER (
 	set "_any_match="
-	for %%s in (api-folder api-workspace colorize terminal-suggest typescript markdown emmet git git-base ipynb notebook-renderers configuration-editing github-authentication copilot css html json) do (
+	for %%s in (api-folder api-workspace markdown configuration-editing json) do (
 		call :should_run_suite %%s && set "_any_match=1"
 	)
 	if not defined _any_match (
 		echo Error: no suites match filter '%SUITE_FILTER%'
-		echo Available suites: api-folder api-workspace colorize terminal-suggest typescript markdown emmet git git-base ipynb notebook-renderers configuration-editing github-authentication copilot css html json
+		echo Available suites: api-folder api-workspace markdown configuration-editing json
 		goto :failed
 	)
 )
@@ -127,8 +125,6 @@ if defined SUITE_FILTER (
 if defined SUITE_FILTER goto skip_nodejs_tests
 echo.
 echo ### node.js integration tests
-call node --input-type=module -e "import { getAgentHostTestProfile } from './src/vs/platform/agentHost/test/node/agentHostTestProfile.ts'; console.log('Agent Host test profile:', getAgentHostTestProfile(), '(' + (process.env.AGENT_HOST_TEST_PROFILE_REASON ?? 'default') + ')');"
-if errorlevel 1 goto :failed
 if defined RUN_GLOB (
 	call .\scripts\test.bat %*
 ) else if defined RUN_FILE (
@@ -170,35 +166,6 @@ call "%INTEGRATION_TEST_ELECTRON_PATH%" %SCRIPT_DIR%\..\extensions\vscode-api-te
 if %errorlevel% neq 0 exit /b %errorlevel%
 :skip_api_workspace
 
-call :should_run_suite colorize || goto skip_colorize
-echo.
-echo ### Colorize tests
-if defined GREP_PATTERN (
-	call pnpm run test-extension -- -l vscode-colorize-tests --grep "%GREP_PATTERN%"
-) else (
-	call pnpm run test-extension -- -l vscode-colorize-tests
-)
-if %errorlevel% neq 0 exit /b %errorlevel%
-:skip_colorize
-
-call :should_run_suite terminal-suggest || goto skip_terminal_suggest
-echo.
-echo ### Terminal Suggest tests
-if defined GREP_PATTERN (
-	call pnpm run test-extension -- -l terminal-suggest --enable-proposed-api=vscode.vscode-api-tests --grep "%GREP_PATTERN%"
-) else (
-	call pnpm run test-extension -- -l terminal-suggest --enable-proposed-api=vscode.vscode-api-tests
-)
-if %errorlevel% neq 0 exit /b %errorlevel%
-:skip_terminal_suggest
-
-call :should_run_suite typescript || goto skip_typescript
-echo.
-echo ### TypeScript tests
-call "%INTEGRATION_TEST_ELECTRON_PATH%" %SCRIPT_DIR%\..\extensions\typescript-language-features\test-workspace --extensionDevelopmentPath=%SCRIPT_DIR%\..\extensions\typescript-language-features --extensionTestsPath=%SCRIPT_DIR%\..\extensions\typescript-language-features\out\test\unit %API_TESTS_EXTRA_ARGS%
-if %errorlevel% neq 0 exit /b %errorlevel%
-:skip_typescript
-
 call :should_run_suite markdown || goto skip_markdown
 echo.
 echo ### Markdown tests
@@ -209,56 +176,6 @@ if defined GREP_PATTERN (
 )
 if %errorlevel% neq 0 exit /b %errorlevel%
 :skip_markdown
-
-call :should_run_suite emmet || goto skip_emmet
-echo.
-echo ### Emmet tests
-call "%INTEGRATION_TEST_ELECTRON_PATH%" %SCRIPT_DIR%\..\extensions\emmet\test-workspace --extensionDevelopmentPath=%SCRIPT_DIR%\..\extensions\emmet --extensionTestsPath=%SCRIPT_DIR%\..\extensions\emmet\out\test %API_TESTS_EXTRA_ARGS%
-if %errorlevel% neq 0 exit /b %errorlevel%
-:skip_emmet
-
-call :should_run_suite git || goto skip_git
-echo.
-echo ### Git tests
-for /f "delims=" %%i in ('node -p "require('fs').realpathSync.native(require('os').tmpdir())"') do set TEMPDIR=%%i
-set GITWORKSPACE=%TEMPDIR%\git-%RANDOM%
-mkdir %GITWORKSPACE%
-call "%INTEGRATION_TEST_ELECTRON_PATH%" %GITWORKSPACE% --extensionDevelopmentPath=%SCRIPT_DIR%\..\extensions\git --extensionTestsPath=%SCRIPT_DIR%\..\extensions\git\out\test %API_TESTS_EXTRA_ARGS%
-if %errorlevel% neq 0 exit /b %errorlevel%
-:skip_git
-
-call :should_run_suite git-base || goto skip_git_base
-echo.
-echo ### Git Base tests
-if defined GREP_PATTERN (
-	call pnpm run test-extension -- -l git-base --grep "%GREP_PATTERN%"
-) else (
-	call pnpm run test-extension -- -l git-base
-)
-if %errorlevel% neq 0 exit /b %errorlevel%
-:skip_git_base
-
-call :should_run_suite ipynb || goto skip_ipynb
-echo.
-echo ### Ipynb tests
-if defined GREP_PATTERN (
-	call pnpm run test-extension -- -l ipynb --grep "%GREP_PATTERN%"
-) else (
-	call pnpm run test-extension -- -l ipynb
-)
-if %errorlevel% neq 0 exit /b %errorlevel%
-:skip_ipynb
-
-call :should_run_suite notebook-renderers || goto skip_notebook_renderers
-echo.
-echo ### Notebook Output tests
-if defined GREP_PATTERN (
-	call pnpm run test-extension -- -l notebook-renderers --grep "%GREP_PATTERN%"
-) else (
-	call pnpm run test-extension -- -l notebook-renderers
-)
-if %errorlevel% neq 0 exit /b %errorlevel%
-:skip_notebook_renderers
 
 call :should_run_suite configuration-editing || goto skip_configuration_editing
 echo.
@@ -271,43 +188,7 @@ if defined GREP_PATTERN (
 if %errorlevel% neq 0 exit /b %errorlevel%
 :skip_configuration_editing
 
-call :should_run_suite github-authentication || goto skip_github_authentication
-echo.
-echo ### GitHub Authentication tests
-if defined GREP_PATTERN (
-	call pnpm run test-extension -- -l github-authentication --grep "%GREP_PATTERN%"
-) else (
-	call pnpm run test-extension -- -l github-authentication
-)
-if %errorlevel% neq 0 exit /b %errorlevel%
-:skip_github_authentication
-
-call :should_run_suite copilot || goto skip_copilot
-echo.
-echo ### Copilot tests
-if defined GREP_PATTERN (
-	call pnpm run test-extension -- -l copilot --grep "%GREP_PATTERN%"
-) else (
-	call pnpm run test-extension -- -l copilot
-)
-if %errorlevel% neq 0 exit /b %errorlevel%
-:skip_copilot
-
 :: Tests standalone (CommonJS)
-
-call :should_run_suite css || goto skip_css
-echo.
-echo ### CSS tests
-call %SCRIPT_DIR%\node-electron.bat %SCRIPT_DIR%\..\extensions\css-language-features/server/test/index.js
-if %errorlevel% neq 0 exit /b %errorlevel%
-:skip_css
-
-call :should_run_suite html || goto skip_html
-echo.
-echo ### HTML tests
-call %SCRIPT_DIR%\node-electron.bat %SCRIPT_DIR%\..\extensions\html-language-features/server/test/index.js
-if %errorlevel% neq 0 exit /b %errorlevel%
-:skip_html
 
 call :should_run_suite json || goto skip_json
 echo.

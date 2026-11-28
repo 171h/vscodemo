@@ -209,7 +209,7 @@ const apiTestSerializer: vscode.NotebookSerializer = {
 		const language = 'python';
 		const cell = new vscode.NotebookCellData(vscode.NotebookCellKind.Code, '', language);
 		const data = new vscode.NotebookData([cell]);
-		const doc = await vscode.workspace.openNotebookDocument('jupyter-notebook', data);
+		const doc = await openUntitledNotebookDocument(data);
 
 		assert.strictEqual(doc.isDirty, true);
 	});

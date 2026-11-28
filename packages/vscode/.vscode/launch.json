@@ -90,24 +90,6 @@
 		{
 			"type": "extensionHost",
 			"request": "launch",
-			"name": "VS Code Emmet Tests",
-			"runtimeExecutable": "${execPath}",
-			"args": [
-				"${workspaceFolder}/extensions/emmet/test-workspace",
-				"--extensionDevelopmentPath=${workspaceFolder}/extensions/emmet",
-				"--extensionTestsPath=${workspaceFolder}/extensions/emmet/out/test"
-			],
-			"outFiles": [
-				"${workspaceFolder}/out/**/*.js"
-			],
-			"presentation": {
-				"group": "5_tests",
-				"order": 6
-			}
-		},
-		{
-			"type": "extensionHost",
-			"request": "launch",
 			"name": "VS Code Configuration Editing Tests",
 			"runtimeExecutable": "${execPath}",
 			"args": [
@@ -116,42 +98,6 @@
 			],
 			"outFiles": [
 				"${workspaceFolder}/out/**/*.js"
-			],
-			"presentation": {
-				"group": "5_tests",
-				"order": 6
-			}
-		},
-		{
-			"type": "extensionHost",
-			"request": "launch",
-			"name": "VS Code Git Tests",
-			"runtimeExecutable": "${execPath}",
-			"args": [
-				"/tmp/my4g9l",
-				"--extensionDevelopmentPath=${workspaceFolder}/extensions/git",
-				"--extensionTestsPath=${workspaceFolder}/extensions/git/out/test"
-			],
-			"outFiles": [
-				"${workspaceFolder}/extensions/git/out/**/*.js"
-			],
-			"presentation": {
-				"group": "5_tests",
-				"order": 6
-			}
-		},
-		{
-			"type": "extensionHost",
-			"request": "launch",
-			"name": "VS Code Github Tests",
-			"runtimeExecutable": "${execPath}",
-			"args": [
-				"${workspaceFolder}/extensions/github/testWorkspace",
-				"--extensionDevelopmentPath=${workspaceFolder}/extensions/github",
-				"--extensionTestsPath=${workspaceFolder}/extensions/github/out/test"
-			],
-			"outFiles": [
-				"${workspaceFolder}/extensions/github/out/**/*.js"
 			],
 			"presentation": {
 				"group": "5_tests",
@@ -194,42 +140,6 @@
 			"presentation": {
 				"group": "5_tests",
 				"order": 4
-			}
-		},
-		{
-			"type": "extensionHost",
-			"request": "launch",
-			"name": "VS Code Tokenizer Tests",
-			"runtimeExecutable": "${execPath}",
-			"args": [
-				"${workspaceFolder}/extensions/vscode-colorize-tests/test",
-				"--extensionDevelopmentPath=${workspaceFolder}/extensions/vscode-colorize-tests",
-				"--extensionTestsPath=${workspaceFolder}/extensions/vscode-colorize-tests/out"
-			],
-			"outFiles": [
-				"${workspaceFolder}/out/**/*.js"
-			],
-			"presentation": {
-				"group": "5_tests",
-				"order": 5
-			}
-		},
-		{
-			"type": "extensionHost",
-			"request": "launch",
-			"name": "VS Code Tokenizer Performance Tests",
-			"runtimeExecutable": "${execPath}",
-			"args": [
-				"${workspaceFolder}/extensions/vscode-colorize-perf-tests/test",
-				"--extensionDevelopmentPath=${workspaceFolder}/extensions/vscode-colorize-perf-tests",
-				"--extensionTestsPath=${workspaceFolder}/extensions/vscode-colorize-perf-tests/out"
-			],
-			"outFiles": [
-				"${workspaceFolder}/out/**/*.js"
-			],
-			"presentation": {
-				"group": "5_tests",
-				"order": 6
 			}
 		},
 		{
@@ -493,51 +403,6 @@
 			}
 		},
 		{
-			"type": "node",
-			"request": "launch",
-			"name": "Git Unit Tests",
-			"program": "${workspaceFolder}/extensions/git/node_modules/mocha/bin/_mocha",
-			"stopOnEntry": false,
-			"cwd": "${workspaceFolder}/extensions/git",
-			"outFiles": [
-				"${workspaceFolder}/extensions/git/out/**/*.js"
-			],
-			"presentation": {
-				"group": "5_tests",
-				"order": 10
-			}
-		},
-		{
-			"type": "node",
-			"request": "launch",
-			"name": "HTML Server Unit Tests",
-			"program": "${workspaceFolder}/extensions/html-language-features/server/test/index.js",
-			"stopOnEntry": false,
-			"cwd": "${workspaceFolder}/extensions/html-language-features/server",
-			"outFiles": [
-				"${workspaceFolder}/extensions/html-language-features/server/out/**/*.js"
-			],
-			"presentation": {
-				"group": "5_tests",
-				"order": 10
-			}
-		},
-		{
-			"type": "node",
-			"request": "launch",
-			"name": "CSS Server Unit Tests",
-			"program": "${workspaceFolder}/extensions/css-language-features/server/test/index.js",
-			"stopOnEntry": false,
-			"cwd": "${workspaceFolder}/extensions/css-language-features/server",
-			"outFiles": [
-				"${workspaceFolder}/extensions/css-language-features/server/out/**/*.js"
-			],
-			"presentation": {
-				"group": "5_tests",
-				"order": 10
-			}
-		},
-		{
 			"type": "extensionHost",
 			"request": "launch",
 			"name": "Markdown Extension Tests",
@@ -553,24 +418,6 @@
 			"presentation": {
 				"group": "5_tests",
 				"order": 7
-			}
-		},
-		{
-			"type": "extensionHost",
-			"request": "launch",
-			"name": "TypeScript Extension Tests",
-			"runtimeExecutable": "${execPath}",
-			"args": [
-				"${workspaceFolder}/extensions/typescript-language-features/test-workspace",
-				"--extensionDevelopmentPath=${workspaceFolder}/extensions/typescript-language-features",
-				"--extensionTestsPath=${workspaceFolder}/extensions/typescript-language-features/out/test"
-			],
-			"outFiles": [
-				"${workspaceFolder}/extensions/typescript-language-features/out/**/*.js"
-			],
-			"presentation": {
-				"group": "5_tests",
-				"order": 8
 			}
 		},
 		{
@@ -654,15 +501,6 @@
 				"VSCODE_DEV": "1",
 				"VSCODE_CLI": "1"
 			}
-		},
-		{
-			"name": "Launch Built-in Extension",
-			"type": "extensionHost",
-			"request": "launch",
-			"runtimeExecutable": "${execPath}",
-			"args": [
-				"--extensionDevelopmentPath=${workspaceRoot}/extensions/debug-auto-launch"
-			]
 		},
 		{
 			"name": "Monaco Editor - Playground",

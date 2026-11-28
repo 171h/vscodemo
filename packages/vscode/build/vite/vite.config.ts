@@ -6,7 +6,7 @@
 import { createLogger, defineConfig, Plugin } from 'vite';
 import path, { join } from 'path';
 import { componentExplorer } from '@vscode/component-explorer-vite-plugin';
-import { statSync } from 'fs';
+import { readFileSync, statSync } from 'fs';
 import { pathToFileURL } from 'url';
 import { rollupEsmUrlPlugin } from '@vscode/rollup-plugin-esm-url';
 
@@ -54,7 +54,10 @@ function injectBuiltinExtensionsPlugin(): Plugin {
 		// use the build utility as to not duplicate the code
 		const extensionsUtil = await import(pathToFileURL(path.join(vsCodeDevLocation, 'build', 'lib', 'extensions.ts')).toString());
 		const localExtensions = extensionsUtil.scanBuiltinExtensions(path.join(vsCodeDevLocation, 'extensions'));
-		const prebuiltExtensions = extensionsUtil.scanBuiltinExtensions(path.join(vsCodeDevLocation, prebuiltExtensionsLocation));
+		const product: { builtInExtensions?: { name: string }[]; webBuiltInExtensions?: { name: string }[] } = JSON.parse(readFileSync(path.join(vsCodeDevLocation, 'product.json'), 'utf8'));
+		const declaredExtensions = new Set([...(product.builtInExtensions ?? []), ...(product.webBuiltInExtensions ?? [])].map(extension => extension.name));
+		const prebuiltExtensions = extensionsUtil.scanBuiltinExtensions(path.join(vsCodeDevLocation, prebuiltExtensionsLocation))
+			.filter(extension => declaredExtensions.has(extension.extensionPath));
 		for (const ext of localExtensions) {
 			let browserMain = ext.packageJSON.browser;
 			if (browserMain) {

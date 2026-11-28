@@ -5,15 +5,18 @@
 
 import * as assert from 'assert';
 import { join } from 'path';
-import { CancellationTokenSource, commands, MarkdownString, TabInputNotebook, Position, QuickPickItem, Selection, StatusBarAlignment, TextEditor, TextEditorSelectionChangeKind, TextEditorViewColumnChangeEvent, TabInputText, Uri, ViewColumn, window, workspace, TabInputTextDiff, UIKind, env } from 'vscode';
+import { CancellationTokenSource, commands, Disposable, MarkdownString, NotebookData, TabInputNotebook, Position, QuickPickItem, Selection, StatusBarAlignment, TextEditor, TextEditorSelectionChangeKind, TextEditorViewColumnChangeEvent, TabInputText, Uri, ViewColumn, window, workspace, TabInputTextDiff, UIKind, env } from 'vscode';
 import { assertNoRpc, closeAllEditors, createRandomFile, pathEquals } from '../utils';
 
 
 suite('vscode API - window', () => {
+	let notebookSerializer: Disposable | undefined;
 
 	teardown(async function () {
 		assertNoRpc();
 		await closeAllEditors();
+		notebookSerializer?.dispose();
+		notebookSerializer = undefined;
 	});
 
 	test('editor, active text editor', async () => {
@@ -450,11 +453,15 @@ suite('vscode API - window', () => {
 		// This test can be flaky because of opening a notebook
 		// Sometimes the webview doesn't resolve especially on windows so we will retry 3 times
 		this.retries(3);
+		notebookSerializer = workspace.registerNotebookSerializer('notebookCoreTest', {
+			deserializeNotebook: () => new NotebookData([]),
+			serializeNotebook: () => new Uint8Array(),
+		});
 		const [docA, docB, docC, notebookDoc] = await Promise.all([
 			workspace.openTextDocument(await createRandomFile()),
 			workspace.openTextDocument(await createRandomFile()),
 			workspace.openTextDocument(await createRandomFile()),
-			workspace.openNotebookDocument('jupyter-notebook', undefined)
+			workspace.openNotebookDocument('notebookCoreTest')
 		]);
 
 		await window.showTextDocument(docA, { viewColumn: ViewColumn.One, preview: false });

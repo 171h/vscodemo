@@ -11,6 +11,10 @@
 | `packages/vscode/build/` | VS Code 的 pnpm 安装、编译和平台产物布局 |
 | `packages/vscodium/build/` | 平台安装包、压缩包与打包工具 |
 
+## 内置扩展范围
+
+宿主保留主题、Markdown、JSON、配置编辑与工作台显示相关扩展，以及 API 测试所依赖的语法定义和测试解析器。编译入口在 `packages/vscode/build/gulpfile.extensions.ts`，依赖安装入口在 `packages/vscode/build/npm/dirs.ts`，WebView 资源入口在 `packages/vscode/build/lib/extensions.ts`。调整扩展范围时同步检查这三处和测试入口。
+
 ## 源码导入与迁移
 
 VS Code 和 VSCodium 分别按版本锁导入源码并首次提交。VS Code 导入排除了 Copilot 模拟测试的 98 个 SQLite 缓存，迁移后的宿主及构建不使用这些缓存。通用、稳定版 Windows、macOS、Linux、Alpine 和 s390x 的适用改动，以及 VSCodemo 的五个补丁均有独立提交。对应的来源记录在提交正文中。原有 `.patch.no` 文件在锁定发行中处于停用状态，Insider 和补丁维护助手属于已移除的上游工作流。Linux 客户端打包通过 `VSCODE_SKIP_REMOTE_DEPENDENCIES` 跳过远程依赖。
