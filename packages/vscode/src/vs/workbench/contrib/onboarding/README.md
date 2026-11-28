@@ -63,7 +63,6 @@ Keep registration lightweight and resolve services lazily when availability, pre
 
 - Release-note tryouts are optional enrichment. A failing availability provider is logged and disables only its own affordance; ordinary content and other examples remain usable. The base webview initializes independently of tryout scripts.
 - Guided tryouts and ordinary onboarding serialize presentation within each window. A guided run reserves the window before launching its feature, without entering the automatic scheduler's experiment or shown-state lifecycle. Cancellation while waiting must not launch the feature later.
-- Native handoff uses the dedicated [onboarding tryout channel](../../../platform/onboarding/common/onboardingTryoutHandoff.ts). Do not add tryout payloads, result types, or lifecycle operations to the native-host or ordinary window-opening APIs. Early renderer listeners retain requests only until restoration; coordinators are created on demand.
 
 ## Availability and setup
 
@@ -94,7 +93,7 @@ this._register(registerOnboardingTryout<ICommandTryoutPayload>({
 
 Availability is checked before preparation and again before execution. Feature commands must still enforce their own runtime invariants because state can change during asynchronous work.
 
-Use `isAI: true` for AI examples. Use `targetWindow: 'agents'` when the implementation belongs in the Agents window. The native handoff is request-scoped, cancellable before destination acceptance, and never persisted or replayed after reload.
+Use `isAI: true` for AI examples. Use `targetWindow: 'agents'` when the implementation belongs in the Agents window.
 
 ## Built-in presentations
 
@@ -350,4 +349,4 @@ At minimum:
 10. Test that the feature's normal controls, commands, and automatic-tour targets work without registering its tryout adapter.
 11. Test broken availability providers, overlapping automatic tours, cancellation while waiting for presentation, and registration without initializing execution services.
 
-Use [onboardingTryoutService.test.ts](test/browser/onboardingTryoutService.test.ts), [guidedTryoutPresentation.test.ts](test/browser/guidedTryoutPresentation.test.ts), [spotlightPresentation.test.ts](test/browser/spotlightPresentation.test.ts), and [onboardingTryoutWindow.test.ts](test/electron-browser/onboardingTryoutWindow.test.ts) as framework references.
+Use [onboardingTryoutService.test.ts](test/browser/onboardingTryoutService.test.ts), [guidedTryoutPresentation.test.ts](test/browser/guidedTryoutPresentation.test.ts), and [spotlightPresentation.test.ts](test/browser/spotlightPresentation.test.ts) as framework references.

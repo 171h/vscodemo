@@ -137,10 +137,9 @@ suite('remoteHostOptions', () => {
 		});
 
 		test('web: never supported, even for an otherwise-recognized tunnel address', () => {
-			// The preference service and shared modal are desktop-only
-			// (registered in sessions.desktop.main.ts) and the web tunnel
-			// service does not consult a preference at all, so web must
-			// report false regardless of address shape.
+			// The web sessions bootstrap registers the preference service,
+			// but the web tunnel service does not consult a preference at all,
+			// so web must report false regardless of address shape.
 			assert.strictEqual(supportsRemoteAgentHostLocationPreference('tunnel:some-tunnel-id', true), false);
 			assert.strictEqual(supportsRemoteAgentHostLocationPreference('ssh:my-host-alias', true), false);
 			assert.strictEqual(supportsRemoteAgentHostLocationPreference('localhost:4321', true), false);

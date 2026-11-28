@@ -11,8 +11,8 @@ The sessions layer sits above `vs/workbench` in the VS Code source code hierarch
 ```
 ┌─────────────────────────────────────────────────────┐
 │  Entry Points                                       │
-│  sessions.common.main.ts / .desktop.main.ts /       │
-│  .web.main.ts / .web.main.internal.ts               │
+│  sessions.common.main.ts / .web.main.ts /           │
+│  .web.main.internal.ts                              │
 │  (can import everything below)                      │
 └──────────────────────┬──────────────────────────────┘
                        │
@@ -30,7 +30,7 @@ The sessions layer sits above `vs/workbench` in the VS Code source code hierarch
       │               │                │
       ▼               ▼                ▼
 ┌─────────────────────────────────────────────────────┐
-│  sessions/~  (core: browser/, common/, electron-browser/) │
+│  sessions/~  (core: browser/, common/)              │
 └─────────────────────────────────────────────────────┘
 ```
 
@@ -38,7 +38,7 @@ The sessions layer sits above `vs/workbench` in the VS Code source code hierarch
 
 ### `sessions/~` — Sessions Core
 
-**Path:** `src/vs/sessions/{browser,common,electron-browser}/**`
+**Path:** `src/vs/sessions/{browser,common}/**`
 
 The foundational layer. It may import from the sessions **services** layer, but not from any `contrib/` code above it.
 
@@ -48,8 +48,6 @@ The foundational layer. It may import from the sessions **services** layer, but 
 - `vs/editor/~`, `vs/editor/contrib/*/~`
 - `vs/workbench/~`, `vs/workbench/browser/**`, `vs/workbench/services/*/~`
 - `vs/sessions/~` (self), `vs/sessions/services/*/~`
-
-> **Note:** The desktop bootstrap entry `src/vs/sessions/electron-browser/sessions.ts` has its own, **more restrictive** rule: it may import only `vs/base/~`, `vs/base/parts/*/~`, `vs/platform/*/~`, `vs/sessions/~`, and `vs/sessions/sessions.desktop.main.js`.
 
 **Cannot import from:**
 - ❌ `vs/sessions/contrib/*` — no contrib dependencies
@@ -108,7 +106,6 @@ This is the **most permissive** contrib layer — providers can reach into non-p
 | File | Layer | Notes |
 |------|-------|-------|
 | `sessions.common.main.ts` | `browser` | Shared contributions for all platforms |
-| `sessions.desktop.main.ts` | `electron-browser` | Desktop-specific, imports `sessions.common.main.js` |
 | `sessions.web.main.ts` | `browser` | Web-specific, imports `sessions.common.main.js` |
 | `sessions.web.main.internal.ts` | `browser` | Internal web variant, imports `sessions.web.main.js` |
 

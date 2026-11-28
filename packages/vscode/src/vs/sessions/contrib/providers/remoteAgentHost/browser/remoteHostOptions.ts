@@ -277,9 +277,9 @@ const SSH_ADDRESS_PREFIX = 'ssh:';
  * with `ssh:`, so passing it here would wrongly suppress this feature for
  * every SSH host.
  *
- * The preference service and its shared modal are desktop-only (registered
- * in `sessions.desktop.main.ts`; the web tunnel service does not consult a
- * preference at all), so this always reports `false` on web regardless of
+ * The preference service and its shared modal are registered by the web
+ * sessions bootstrap, but the web tunnel service does not consult a
+ * preference at all, so this always reports `false` on web regardless of
  * key shape. `isWebPlatform` defaults to the ambient {@link isWeb}
  * constant but can be passed explicitly so tests can cover both the
  * desktop and web branches without depending on ambient platform state.
@@ -459,10 +459,9 @@ export async function showRemoteHostOptions(accessor: ServicesAccessor, provider
 	const configurationService = accessor.get(IConfigurationService);
 	const sshService = accessor.get(ISSHRemoteAgentHostService);
 	const editorService = accessor.get(IEditorService);
-	// IRemoteAgentHostLocationPreferenceService is only registered on
-	// desktop (see sessions.desktop.main.ts) - the web tunnel service does
-	// not honor a preference at all, so avoid resolving an unregistered
-	// service on web. buildRemoteHostOptionItems() likewise never offers
+	// The web tunnel service does not honor a location preference, so avoid
+	// resolving IRemoteAgentHostLocationPreferenceService on web even though
+	// the web sessions bootstrap registers it. buildRemoteHostOptionItems() likewise never offers
 	// the 'locationPreference' item on web, so this only gates the eager
 	// DI lookup, not user-visible behavior.
 	const locationPreferenceService = isWeb ? undefined : accessor.get(IRemoteAgentHostLocationPreferenceService);

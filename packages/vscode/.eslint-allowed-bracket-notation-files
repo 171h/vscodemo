@@ -243,7 +243,6 @@ src/vs/sessions/contrib/providers/agentHost/test/browser/agentHostSettingsFileSy
 src/vs/sessions/contrib/providers/agentHost/test/browser/agentSessionSettingsFileSystemProvider.test.ts
 src/vs/sessions/contrib/providers/copilotChatSessions/test/browser/permissionPicker.test.ts
 src/vs/sessions/contrib/providers/remoteAgentHost/browser/cloudSandboxApiService.ts
-src/vs/sessions/electron-browser/sessions.ts
 src/vs/sessions/test/browser/chatGroupsView.test.ts
 
 # Build, CI, and scripts (48 files)

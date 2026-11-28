@@ -140,7 +140,7 @@ export class OnboardingTryoutService extends Disposable implements IOnboardingTr
 			const presentation = onboardingTryoutPresentationRegistry.get(AGENTS_WINDOW_TRYOUT_PRESENTATION_KIND);
 			return presentation
 				? presentation.getAvailability(scenario)
-				: { kind: 'unavailable', message: localize('onboarding.tryout.agentsUnavailable', "This example requires the desktop Agents window.") };
+				: { kind: 'unavailable', message: localize('onboarding.tryout.agentsUnavailable', "This example requires the Agents window.") };
 		}
 
 		if (scenario.tryout.isAI) {
