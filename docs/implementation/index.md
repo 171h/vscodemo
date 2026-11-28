@@ -9,11 +9,14 @@
 | `packages/vscode/resources/branding/` | 图标原稿、生成工具和附加公告 |
 | `packages/vscode/resources/win32/` | Windows 平台资源、MSI 位图和安装身份锁 |
 | `packages/vscode/build/` | VS Code 的 pnpm 安装、编译和平台产物布局 |
+| `packages/cloudsolve/apps/vscode/` | CloudSolve 内置扩展的上游入口，由子模块锁定 |
 | `packages/vscodium/build/` | 平台安装包、压缩包与打包工具 |
 
 ## 内置扩展范围
 
 宿主保留主题、Markdown、JSON、配置编辑与工作台显示相关扩展，以及 API 测试所依赖的语法定义和测试解析器。编译入口在 `packages/vscode/build/gulpfile.extensions.ts`，依赖安装入口在 `packages/vscode/build/npm/dirs.ts`，WebView 资源入口在 `packages/vscode/build/lib/extensions.ts`。调整扩展范围时同步检查这三处和测试入口。
+
+宿主构建通过 CloudSolve 的 VSIX 打包入口生成扩展，解包到 VS Code 的内置扩展目录。发行暂存包含 CloudSolve 与其图标子模块的受 Git 管理文件。
 
 ## 源码导入与迁移
 

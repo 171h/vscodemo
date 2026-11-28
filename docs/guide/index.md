@@ -5,6 +5,7 @@
 在仓库根目录运行以下命令。Windows 的 Bash 命令使用 Git for Windows 自带的 Git Bash。
 
 ```bash
+git submodule update --init --recursive
 pnpm install --frozen-lockfile
 pnpm dev:install
 pnpm dev:watch
@@ -19,13 +20,17 @@ Node.js 以 `packages/vscode/.nvmrc` 为准，pnpm 版本记录在根 `package.j
 - Windows PowerShell 运行 `.\scripts\code.bat`。
 - macOS 和 Linux 运行 `./scripts/code.sh`。
 
-直接编辑 `packages/vscode` 并提交源码。watch 会增量编译。调试目标扩展由其自己的仓库启动，使用 VSCodemo 作为 Extension Development Host。声明格式见[扩展贡献 Ribbon](./ribbon-contribution.md)。
+直接编辑 `packages/vscode` 并提交源码。watch 会增量编译。独立开发的扩展可从各自仓库启动，使用 VSCodemo 作为 Extension Development Host。声明格式见[扩展贡献 Ribbon](./ribbon-contribution.md)。
 
 ## 客户端宿主的内置扩展
 
-VSCodemo 的默认扩展集面向 ext-engineer 的客户端宿主。扩展目录保留主题与图标、Markdown 编辑和预览（含公式和 Mermaid）、JSON/JSONC 校验与配置编辑，以及日志、差异和搜索结果显示。HTML、CSS、JavaScript、TypeScript 和 XML 保留语法定义，供 Markdown 和 VS Code API 测试使用。扩展开发宿主调试使用随产品声明的 JavaScript 调试器。
+CloudSolve 随桌面宿主加载，扩展 ID 为 `171h.cloudsolve`。构建读取 `packages/cloudsolve/apps/vscode`，用子模块锁定的 pnpm workspace 构建并打包扩展。启动后可打开 `.vsys` 文件使用 CloudSolve。
+
+扩展目录保留主题与图标、Markdown 编辑和预览（含公式和 Mermaid）、JSON/JSONC 校验与配置编辑，以及日志、差异和搜索结果显示。HTML、CSS、JavaScript、TypeScript 和 XML 保留语法定义，供 Markdown 和 VS Code API 测试使用。扩展开发宿主调试使用随产品声明的 JavaScript 调试器。
 
 显示语言通过命令面板的 `Configure Display Language` 安装或切换。语言包由扩展市场提供。API 测试扩展和远程测试解析器保留在源码树，供测试运行器使用。客户端宿主停用依赖 GitHub 认证扩展的默认聊天登录。
+
+CloudSolve 和图标仓库都需要读取权限。修改子模块中的源码后，可在仓库根目录运行 `pnpm -C packages/vscode run gulp build-cloudsolve-extension` 重新打包，然后重载宿主。升级时检出目标提交，在父仓库提交 `packages/cloudsolve` 的 gitlink 变更。
 
 ## 测试
 
@@ -39,7 +44,7 @@ pnpm build
 pnpm build:assets
 ```
 
-脚本从当前工作树复制两份源码到 `build-output/vscodium`。 `--prepare-only` 可以检查准备结果。 `--skip-source` 按平台、版本和提交复用已有目录。重新打包已有编译产物时用 `--assets --skip-source --skip-build`。Windows 安装包需要 WiX Toolset 3 和 7-Zip，GitHub Actions 提供 CI 配置。
+脚本将 VS Code、VSCodium 和 CloudSolve（含递归子模块）的受 Git 管理的文件暂存到 `build-output/vscodium`。暂存目录在构建时生成 CloudSolve 扩展。 `--prepare-only` 可以检查准备结果。 `--skip-source` 按平台、版本和提交复用已有目录。重新打包已有编译产物时用 `--assets --skip-source --skip-build`。Windows 安装包需要 WiX Toolset 3 和 7-Zip，GitHub Actions 递归检出子模块。仓库 Secret `VSCODEMO_SUBMODULES_READ_TOKEN` 需要对 VSCodemo、CloudSolve 和其图标仓库有 Contents 读取权限。
 
 产品配置位于 `packages/vscode/product.json`。构建前会按 `packages/vscode/resources/win32/windows-identity.lock.json` 校验 Windows 安装身份，许可证从仓库根目录复制到发行目录。产品默认关闭自动更新。Windows x64 是当前 PR 和发行工作流启用的构建平台。发行流程见[发布记录](../changelog/index.md)及根目录的 `scripts/release.sh`。
 

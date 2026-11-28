@@ -5,7 +5,7 @@ on:
     types: [created]
 
 # issue_comment 只负责唤起默认分支中的可信 workflow。magic-ci-bot installation
-# token 负责鉴权；私有子模块使用现有只读 checkout token。
+# token 负责鉴权；CloudSolve 子模块使用独立的只读检出令牌。
 permissions:
   contents: read
 
@@ -153,6 +153,8 @@ jobs:
         uses: actions/checkout@v4
         with:
           ref: ${{ needs.authorize.outputs.pr_sha }}
+          token: ${{ secrets.VSCODEMO_SUBMODULES_READ_TOKEN || github.token }}
+          submodules: recursive
           fetch-depth: 0
           persist-credentials: false
 

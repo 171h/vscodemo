@@ -6,6 +6,7 @@ VSCodemo 是面向扩展开发与调试的 VS Code 宿主，包含 Ribbon 功能
 | --- | --- |
 | `packages/vscode/` | VS Code 工作台源码、Ribbon 扩展点、测试、产品配置和品牌资源 |
 | `packages/vscodium/` | VSCodium 构建、打包和发布辅助工具 |
+| `packages/cloudsolve/` | CloudSolve 子模块，`apps/vscode` 随 VSCodemo 作为内置扩展分发 |
 | `upstream.lock.json` | 两份上游源码的仓库、版本和原始提交 |
 | `build-output/vscodium/` | 发行构建目录，安装包和压缩包位于其 `assets/` 子目录 |
 
@@ -14,12 +15,13 @@ VSCodemo 是面向扩展开发与调试的 VS Code 宿主，包含 Ribbon 功能
 使用 `packages/vscode/.nvmrc` 对应的 Node.js 版本或同主版本的更新版本，以及根 `package.json` 指定的 pnpm 版本。
 
 ```bash
+git submodule update --init --recursive
 pnpm install --frozen-lockfile
 pnpm dev:install
 pnpm dev:watch
 ```
 
-另开终端进入 `packages/vscode`，在 Windows 运行 `scripts\code.bat`，在 macOS 或 Linux 运行 `./scripts/code.sh`。修改源码后由 watch 增量编译。调试目标扩展从其自己的仓库启动，并将 VSCodemo 配置为 Extension Development Host。
+另开终端进入 `packages/vscode`，在 Windows 运行 `scripts\code.bat`，在 macOS 或 Linux 运行 `./scripts/code.sh`。修改宿主源码后由 watch 增量编译。启动后可直接使用内置的 CloudSolve，也可以从独立仓库启动其他扩展的 Extension Development Host。
 
 ## 测试与构建
 
