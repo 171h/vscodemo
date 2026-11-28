@@ -127,8 +127,8 @@ flakySuite('Native Modules (all platforms)', () => {
 		assert.ok(windowsCerts.length > 0, testErrorMessage('@vscode/proxy-agent'));
 	});
 
-	test('@vscode/os-proxy-resolver', async () => {
-		const proxyResolver = await import('@vscode/os-proxy-resolver');
+	test('@vscodium/os-proxy-resolver', async () => {
+		const proxyResolver = await import('@vscodium/os-proxy-resolver');
 		const proxies = await proxyResolver.resolveProxy('https://example.com/');
 		const config = await proxyResolver.readProxyConfig();
 		assert.deepStrictEqual({
@@ -137,7 +137,7 @@ flakySuite('Native Modules (all platforms)', () => {
 		}, {
 			resolveProxy: true,
 			readProxyConfig: true,
-		}, testErrorMessage('@vscode/os-proxy-resolver'));
+		}, testErrorMessage('@vscodium/os-proxy-resolver'));
 	});
 });
 

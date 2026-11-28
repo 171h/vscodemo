@@ -9,7 +9,7 @@ import { ensureNpmPackage, type EnsureNpmPackageOptions } from './npmPackage.ts'
 // The musl variants are never selected as a target, but must be listed so they are excluded from packaging.
 export const osProxyResolverPlatforms = [
 	'darwin-arm64', 'darwin-x64',
-	'linux-arm-gnueabihf', 'linux-arm64-gnu', 'linux-arm64-musl', 'linux-x64-gnu', 'linux-x64-musl',
+	'linux-arm-gnueabihf', 'linux-arm64-gnu', 'linux-arm64-musl', 'linux-loong64-gnu', 'linux-ppc64le-gnu', 'linux-riscv64-gnu', 'linux-x64-gnu', 'linux-x64-musl',
 	'win32-arm64-msvc', 'win32-x64-msvc',
 ];
 
@@ -33,7 +33,7 @@ function toOSProxyResolverPlatform(platform: string, arch: string): string | und
 
 export function getOSProxyResolverPlatformFiles(platform: string, arch: string, nodeModulesRoot = 'node_modules'): string[] {
 	const target = toOSProxyResolverPlatform(platform, arch);
-	return target ? [path.posix.join(nodeModulesRoot, '@vscode', `os-proxy-resolver-${target}`, '**')] : [];
+	return target ? [path.posix.join(nodeModulesRoot, '@vscodium', `os-proxy-resolver-${target}`, '**')] : [];
 }
 
 export function getOSProxyResolverExcludeFilter(platform: string, arch: string): string[] {
@@ -42,13 +42,13 @@ export function getOSProxyResolverExcludeFilter(platform: string, arch: string):
 		'**',
 		...osProxyResolverPlatforms
 			.filter(candidate => candidate !== target)
-			.map(candidate => `!**/node_modules/@vscode/os-proxy-resolver-${candidate}/**`),
+			.map(candidate => `!**/node_modules/@vscodium/os-proxy-resolver-${candidate}/**`),
 	];
 }
 
 export function ensureOSProxyResolverPlatformPackage(platform: string, arch: string, nodeModulesRoot = 'node_modules', options: EnsureNpmPackageOptions = {}): void {
 	const target = toOSProxyResolverPlatform(platform, arch);
 	if (target) {
-		ensureNpmPackage(`@vscode/os-proxy-resolver-${target}`, nodeModulesRoot, options);
+		ensureNpmPackage(`@vscodium/os-proxy-resolver-${target}`, nodeModulesRoot, options);
 	}
 }
