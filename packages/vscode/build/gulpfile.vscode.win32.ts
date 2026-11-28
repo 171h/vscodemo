@@ -83,10 +83,14 @@ function buildWin32Setup(arch: string, target: string): task.CallbackTask {
 
 		const definitions: Record<string, unknown> = {
 			NameLong: product.nameLong,
+			PublisherName: product.companyName ?? 'Microsoft Corporation',
+			PublisherUrl: product.win32PublisherUrl ?? 'https://code.visualstudio.com/',
+			SupportUrl: product.reportIssueUrl ?? 'https://code.visualstudio.com/',
+			UpdatesUrl: product.downloadUrl ?? 'https://code.visualstudio.com/',
 			NameShort: product.nameShort,
 			DirName: product.win32DirName,
 			Version: pkg.version,
-			RawVersion: pkg.version.replace(/-\w+$/, ''),
+			RawVersion: process.env.WINDOWS_PRODUCT_VERSION ?? pkg.version.replace(/[-+].*$/, ''),
 			Commit: commit,
 			NameVersion: product.win32NameVersion + (target === 'user' ? ' (User)' : ''),
 			ExeBasename: product.nameShort,
