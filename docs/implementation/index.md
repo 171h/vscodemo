@@ -13,6 +13,7 @@
 ### `219-feature-ribbon-part.patch` 维护记录
 
 - 2026-11-28：适配 VS Code 1.143.1。启动 Splash 将保存的 Ribbon 高度纳入新版浮动面板的内容起点，旧布局记录缺省为零。同步重做 `100` 和 `216` 的 Electron 品牌补丁上下文。新版构建已移除 `build/lib/optimize.ts`，随之移除 `218` 和仅由该补丁消费的 `VSCODE_MINIFY_CONCURRENCY`。
+- 2026-11-28：销毁 Ribbon 时关闭未收起的菜单和覆盖层，折叠分组关闭时释放焦点跟踪器及事件订阅。浏览器测试按模拟的宽度限制滚动偏移，并在弹层容器本身检查折叠分组样式类。
 - 2026-07-19：彻底修复全高纵向按钮（`ribbon-item-full` + `ribbon-item-vertical`）的 Codicon 图标过小问题。前两次修复用 `.ribbon-root .ribbon-item-icon.codicon`（特异性 0,3,0）尝试覆盖 Codicon 固定 16px 字号，但打包后的 `workbench.desktop.main.css` 里存在一条更狠的上游规则 `.monaco-workbench .part .codicon[class*='codicon-'] { font-size: calc(var(--vscode-workbench-font-size) * 1.230769) }`（特异性 0,4,0），它把字号锁回 13px；规则在 `src/vs` 源码中搜不到，疑似由 esbuild postprocess 或运行时 zoom 处理注入，但只要它存在于打包产物中就会压制 0,3,0 覆盖。修复方案是把覆盖选择器锚到 `.monaco-workbench .part.ribbon .ribbon-root .ribbon-item-icon.codicon` 与 `.monaco-workbench .ribbon-overlay .ribbon-item-icon.codicon`（特异性 0,5,0，针对折叠浮层用 `.monaco-workbench` 前缀而非 `.part`，因为 ContextView 容器位于 Workbench 直接子级而非 Part 内），同时给 `ribbon-group-dropdown-icon` 提供等价覆盖。完整 workbench CSS 环境下，icon 实际 `font-size` 从 13px 提升到 55px，图标高度占按钮高度从约 18% 提升到约 74%。
 - 2026-07-19：降低内置 Ribbon tab 优先级。`BUILTIN_TABS` 的 `order` 从 `10 / 20 / 100` 调至 `1000 / 2000 / 3000`，扩展声明的 tab（默认 `order=0`）会自然排在内置 `File / View / Help` 之前；同步把 `ensureActiveTab` 的 fallback 从硬编码 `File` 改为排序后第一个 tab，使启动激活的 tab 与视觉首位一致。内置 tab 当前仅作为 Ribbon 实现的测试占位，正式版将移除。
 - 2026-07-19：内置 Ribbon tab 与内置菜单分组标题按当前界面语言显示；中文语言环境下 `File / View / Help` 与对应分组标题显示中文，非中文语言环境保留 VS Code 常规本地化结果。

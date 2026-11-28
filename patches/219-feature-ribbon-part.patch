@@ -1293,10 +1293,10 @@ index 0000000000000000000000000000000000000000..d842094c574e1488e9f709dd920ef536
 
 diff --git a/src/vs/workbench/browser/parts/ribbon/ribbonPart.ts b/src/vs/workbench/browser/parts/ribbon/ribbonPart.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..485da00c6749ff0ddf70e7c768fdfa8ad2c64409
+index 0000000000000000000000000000000000000000..9de2e9eed0a22a61663508e2ef8f9d58ee50292b
 --- /dev/null
 +++ b/src/vs/workbench/browser/parts/ribbon/ribbonPart.ts
-@@ -0,0 +1,1253 @@
+@@ -0,0 +1,1259 @@
 +/*---------------------------------------------------------------------------------------------
 + *  Copyright (c) Microsoft Corporation. All rights reserved.
 + *  Licensed under the MIT License. See License.txt in the project root for license information.
@@ -1570,6 +1570,12 @@ index 0000000000000000000000000000000000000000..485da00c6749ff0ddf70e7c768fdfa8a
 +			}
 +		}));
 +		this._register(themeService.onDidColorThemeChange(() => this.refreshActiveContent()));
++	}
++
++	override dispose(): void {
++		this.closeOpenMenu();
++		this.overlay?.close();
++		super.dispose();
 +	}
 +
 +	protected override createContentArea(parent: HTMLElement): HTMLElement {
@@ -2325,13 +2331,13 @@ index 0000000000000000000000000000000000000000..485da00c6749ff0ddf70e7c768fdfa8a
 +				 * 工作台），几乎所有点击都被判定为"在容器内"，默认 hide 路径触发不了，
 +				 * 故必须显式挂 focusTracker 兜底。
 +				 *
-+				 * trackFocus 返回值作为 render 的 IDisposable 返回，由 ContextView 在
-+				 * hide 时一并 dispose，无需手动清理；focusTracker 本身不创建/销毁借出
-+				 * 的 .ribbon-items 节点，节点生命周期仍由 onHide 的 DOM 借还逻辑管理。
++				 * ContextView 隐藏时释放焦点跟踪器和失焦事件订阅。
++				 * 借出的 .ribbon-items 节点由 onHide 归还。
 +				 */
-+				const focusTracker = trackFocus(container);
-+				focusTracker.onDidBlur(() => this.closeOpenMenu());
-+				return focusTracker;
++				const store = new DisposableStore();
++				const focusTracker = store.add(trackFocus(container));
++				store.add(focusTracker.onDidBlur(() => this.closeOpenMenu()));
++				return store;
 +			},
 +			focus: () => firstFocusableElement?.focus(),
 +			onHide: () => {
@@ -2660,10 +2666,10 @@ index 46243a4447e57276aa01b085ad35cbb5212b98cc..3ffe5e2f01ea7685b9c3d45a62c8ac8a
  	PANEL_PART = 'workbench.parts.panel',
 diff --git a/src/vs/workbench/test/browser/parts/ribbon/ribbonPart.test.ts b/src/vs/workbench/test/browser/parts/ribbon/ribbonPart.test.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..ba5231949bd7f45e5c45a5963d828ef7ee68d137
+index 0000000000000000000000000000000000000000..4a8fc7da7c3669a2ced02c6cac1681267401bf69
 --- /dev/null
 +++ b/src/vs/workbench/test/browser/parts/ribbon/ribbonPart.test.ts
-@@ -0,0 +1,587 @@
+@@ -0,0 +1,595 @@
 +/*---------------------------------------------------------------------------------------------
 + *  Copyright (c) Microsoft Corporation. All rights reserved.
 + *  Licensed under the MIT License. See License.txt in the project root for license information.
@@ -3105,6 +3111,14 @@ index 0000000000000000000000000000000000000000..ba5231949bd7f45e5c45a5963d828ef7
 +		assert.strictEqual(right.hidden, true);
 +
 +		Object.defineProperty(groups, 'scrollWidth', { configurable: true, get: () => 400 - groups.querySelectorAll('.ribbon-group.folded').length * 50 });
++		let scrollOffset = 0;
++		Object.defineProperty(viewport, 'scrollLeft', {
++			configurable: true,
++			get: () => scrollOffset,
++			set: (value: number) => {
++				scrollOffset = Math.max(0, Math.min(value, groups.scrollWidth - viewport.clientWidth));
++			},
++		});
 +		mainWindow.dispatchEvent(new mainWindow.Event('resize'));
 +		assert.strictEqual(groups.querySelectorAll('.ribbon-group.folded').length, 3);
 +		assert.strictEqual(left.hidden, true);
@@ -3161,7 +3175,7 @@ index 0000000000000000000000000000000000000000..ba5231949bd7f45e5c45a5963d828ef7
 +		const dropdownButton = group.querySelector<HTMLButtonElement>('.ribbon-group-dropdown')!;
 +
 +		dropdownButton.click();
-+		assert.strictEqual(overlayElement.querySelector('.ribbon-folded-dropdown') instanceof mainWindow.HTMLElement, true, 'folded dropdown container should be rendered');
++		assert.strictEqual(overlayElement.classList.contains('ribbon-folded-dropdown'), true, 'folded dropdown container should be rendered');
 +		assert.strictEqual(overlayElement.contains(items), true, '.ribbon-items should be borrowed into the dropdown container');
 +		assert.strictEqual(group.querySelector('template.ribbon-items-placeholder') instanceof mainWindow.HTMLTemplateElement, true, 'placeholder should remain in original group while dropdown is open');
 +		assert.strictEqual(overlayElement.querySelectorAll('.ribbon-item').length, originalItemCount, 'borrowed items should keep the same button count');
