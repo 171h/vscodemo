@@ -849,10 +849,10 @@ export class BaseIssueReporterService extends Disposable {
 		return selectedExtension && selectedExtension.bugsUrl;
 	}
 
-	public searchVSCodeIssues(title: string, issueDescription?: string): void {
+	public searchVSCodeIssues(title: string, _issueDescription?: string): void {
 		this.clearSearchResults();
 		if (title) {
-			this.searchDuplicates(title, issueDescription, this.similarIssueSearchGeneration);
+			this.searchGitHub('171h/vscodemo', title, this.similarIssueSearchGeneration);
 		}
 	}
 
@@ -869,8 +869,7 @@ export class BaseIssueReporterService extends Disposable {
 			return this.searchMarketplaceIssues(title);
 		}
 
-		const description = this.issueReporterModel.getData().issueDescription;
-		this.searchDuplicates(title, description, this.similarIssueSearchGeneration);
+		this.searchGitHub('171h/vscodemo', title, this.similarIssueSearchGeneration);
 	}
 
 	private searchExtensionIssues(title: string): void {
@@ -933,42 +932,6 @@ export class BaseIssueReporterService extends Disposable {
 		}).catch(error => {
 			if (!controller.signal.aborted) {
 				this.logService.warn('[IssueReporter] Error fetching GitHub issues', error);
-			}
-		});
-	}
-
-	@debounce(300)
-	private searchDuplicates(title: string, body: string | undefined, generation: number): void {
-		if (this._store.isDisposed || generation !== this.similarIssueSearchGeneration) {
-			return;
-		}
-		const controller = new AbortController();
-		this.similarIssueSearch.value = toDisposable(() => controller.abort());
-		const url = 'https://vscode-probot.westus.cloudapp.azure.com:7890/duplicate_candidates';
-		const init = {
-			method: 'POST',
-			body: JSON.stringify({
-				title,
-				body
-			}),
-			headers: new Headers({
-				'Content-Type': 'application/json'
-			}),
-			signal: controller.signal,
-		};
-
-		void this.fetcher(url, init).then(async response => {
-			const result: { candidates?: readonly ISimilarIssue[] } | null = await response.json();
-			if (controller.signal.aborted) {
-				return;
-			}
-			if (!result || !Array.isArray(result.candidates)) {
-				throw new Error('Unexpected response, no candidates property');
-			}
-			this.displaySearchResults(result.candidates);
-		}).catch(error => {
-			if (!controller.signal.aborted) {
-				this.logService.warn('[IssueReporter] Error fetching duplicate issues', error);
 			}
 		});
 	}
@@ -1063,8 +1026,8 @@ export class BaseIssueReporterService extends Disposable {
 
 		sourceSelect.innerText = '';
 		sourceSelect.append(this.makeOption('', localize('selectSource', "Select source"), true));
-		sourceSelect.append(this.makeOption(IssueSource.VSCode, localize('vscode', "Visual Studio Code"), false));
-		sourceSelect.append(this.makeOption(IssueSource.Extension, localize('extension', "A VS Code extension"), false));
+		sourceSelect.append(this.makeOption(IssueSource.VSCode, localize('vscode', "VSCodemo"), false));
+		sourceSelect.append(this.makeOption(IssueSource.Extension, localize('extension', "A VSCodemo extension"), false));
 		if (this.product.reportMarketplaceIssueUrl) {
 			sourceSelect.append(this.makeOption(IssueSource.Marketplace, localize('marketplace', "Extensions Marketplace"), false));
 		}
@@ -1167,7 +1130,7 @@ export class BaseIssueReporterService extends Disposable {
 		if (selectedExtension && this.nonGitHubIssueUrl) {
 			hide(titleTextArea);
 			hide(descriptionTextArea);
-			reset(descriptionTitle, localize('handlesIssuesElsewhere', "This extension handles issues outside of VS Code"));
+			reset(descriptionTitle, localize('handlesIssuesElsewhere', "This extension handles issues outside of VSCodemo"));
 			reset(descriptionSubtitle, localize('elsewhereDescription', "The '{0}' extension prefers to use an external issue reporter. To be taken to that issue reporting experience, click the button below.", selectedExtension.displayName));
 			this.publicGithubButton.label = localize('openIssueReporter', "Open External Issue Reporter");
 			return;
