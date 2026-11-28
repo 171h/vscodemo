@@ -12,12 +12,12 @@ cd cli
 export CARGO_NET_GIT_FETCH_WITH_CLI="true"
 export VSCODE_CLI_APP_NAME="$( echo "${APP_NAME}" | awk '{print tolower($0)}' )"
 export VSCODE_CLI_BINARY_NAME="$( node -p "require(\"../product.json\").serverApplicationName" )"
-export VSCODE_CLI_UPDATE_ENDPOINT="https://raw.githubusercontent.com/VSCodium/versions/refs/heads/master"
-
-if [[ "${VSCODE_QUALITY}" == "insider" ]]; then
-  export VSCODE_CLI_DOWNLOAD_ENDPOINT="https://github.com/VSCodium/vscodium-insiders/releases"
+export VSCODE_CLI_DOWNLOAD_ENDPOINT="$( node -p "require(\"../product.json\").downloadUrl" )"
+update_endpoint="$( node -p "require(\"../product.json\").updateUrl || ''" )"
+if [[ -n "$update_endpoint" ]]; then
+  export VSCODE_CLI_UPDATE_ENDPOINT="$update_endpoint"
 else
-  export VSCODE_CLI_DOWNLOAD_ENDPOINT="https://github.com/VSCodium/vscodium/releases"
+  unset VSCODE_CLI_UPDATE_ENDPOINT
 fi
 
 TUNNEL_APPLICATION_NAME="$( node -p "require(\"../product.json\").tunnelApplicationName" )"

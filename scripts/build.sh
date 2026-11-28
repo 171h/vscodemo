@@ -99,9 +99,6 @@ if [[ "$SKIP_BUILD" != yes ]]; then
   (cd "$STAGE" && bash build.sh)
 fi
 if [[ "$BUILD_ASSETS" == yes ]]; then
-  if [[ "$OS_NAME" == linux && "$CI_BUILD" == no && ! -f "$STAGE/stores/snapcraft/build.sh" ]]; then
-    export SHOULD_BUILD_SNAP=no
-  fi
   (cd "$STAGE" && bash prepare_assets.sh && bash prepare_checksums.sh)
   echo "发行产物: $STAGE/assets"
 fi

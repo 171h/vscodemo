@@ -10,20 +10,11 @@ WIN_SDK_MAJOR_VERSION="10"
 WIN_SDK_FULL_VERSION="10.0.17763.0"
 
 PRODUCT_DISPLAY_NAME="${APP_DISPLAY_NAME}"
-
-if [[ "${VSCODE_QUALITY}" == "insider" ]]; then
-  PRODUCT_NAME="VSCodium - Insiders"
-  PRODUCT_CODE="VSCodiumInsiders"
-  PRODUCT_UPGRADE_CODE="1C9B7195-5A9A-43B3-B4BD-583E20498467"
-  ICON_DIR="..\\..\\..\\src\\insider\\resources\\win32"
-  SETUP_RESOURCES_DIR=".\\resources\\insider"
-else
-  PRODUCT_NAME="${APP_NAME}"
-  PRODUCT_CODE="${APP_NAME}"
-  PRODUCT_UPGRADE_CODE="${MSI_PRODUCT_UPGRADE_CODE}"
-  ICON_DIR="..\\..\\..\\src\\stable\\resources\\win32"
-  SETUP_RESOURCES_DIR=".\\resources\\stable"
-fi
+PRODUCT_NAME="${APP_NAME}"
+PRODUCT_CODE="${APP_NAME}"
+PRODUCT_UPGRADE_CODE="${MSI_PRODUCT_UPGRADE_CODE}"
+ICON_DIR="..\\..\\..\\vscode\\resources\\win32"
+SETUP_RESOURCES_DIR="${ICON_DIR}\\msi\\${VSCODE_QUALITY}"
 
 PRODUCT_ID=$( powershell.exe -command "[guid]::NewGuid().ToString().ToUpper()" )
 PRODUCT_ID="${PRODUCT_ID%%[[:cntrl:]]}"

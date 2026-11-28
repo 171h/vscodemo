@@ -338,7 +338,7 @@ jobs:
 
       - name: Stage Snap launcher
         shell: bash
-        run: cp -a packages/vscodium/stores/snapcraft/stable/snap/local build/snapcraft/snap/
+        run: cp -a packages/vscode/resources/linux/snap/local build/snapcraft/snap/
 
       - name: Build Snap
         id: build

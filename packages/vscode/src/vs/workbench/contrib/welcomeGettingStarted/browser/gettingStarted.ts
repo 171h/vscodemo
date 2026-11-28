@@ -76,6 +76,7 @@ import { AccessibilityVerbositySettingId } from '../../accessibility/browser/acc
 import { AccessibleViewAction } from '../../accessibility/browser/accessibleViewActions.js';
 import { KeybindingLabel } from '../../../../base/browser/ui/keybindingLabel/keybindingLabel.js';
 import { ScrollbarVisibility } from '../../../../base/common/scrollable.js';
+import builtinAnnouncements from './announcements-builtin.json' with { type: 'json' };
 
 const SLIDE_TRANSITION_TIME_MS = 250;
 const configurationKey = 'workbench.startupEditor';
@@ -122,7 +123,7 @@ type AnnouncementEntry = { id: string, title: string, url: string };
 
 const REDUCED_MOTION_KEY = 'workbench.welcomePage.preferReducedMotion';
 
-const BUILTIN_ANNOUNCEMENTS: AnnouncementEntry[] = [];
+const BUILTIN_ANNOUNCEMENTS: AnnouncementEntry[] = builtinAnnouncements;
 
 export class GettingStartedPage extends EditorPane {
 
@@ -1188,8 +1189,7 @@ export class GettingStartedPage extends EditorPane {
 			const showExtras = this.configurationService.getValue<boolean>('workbench.welcomePage.extraAnnouncements');
 
 			if (showExtras) {
-				const branch = this.productService.quality === 'insider' ? 'insider' : 'master';
-				await fetch(`https://raw.githubusercontent.com/171h/vscodemo/${branch}/announcements-extra.json`)
+				await fetch('https://raw.githubusercontent.com/171h/vscodemo/main/packages/vscode/resources/branding/announcements-extra.json')
 					.then(async res => {
 						if (res.ok) {
 							var extraAnnouncements = await res.json() as AnnouncementEntry[];
