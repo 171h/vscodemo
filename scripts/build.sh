@@ -69,7 +69,7 @@ export NODE_OPTIONS="${NODE_OPTIONS:---max-old-space-size=8192}"
 export ELECTRON_SKIP_BINARY_DOWNLOAD=1
 export PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1
 
-identity_lock="product/windows-identity.lock.json"
+identity_lock="packages/vscode/resources/win32/windows-identity.lock.json"
 node scripts/lib/validate-windows-product-identity.mjs packages/vscode/product.json "$identity_lock"
 registered_msi="$(node -p "require('./$identity_lock').win32MsiUpgradeCode")"
 if [[ -n "${MSI_PRODUCT_UPGRADE_CODE:-}" && "$MSI_PRODUCT_UPGRADE_CODE" != "$registered_msi" ]]; then

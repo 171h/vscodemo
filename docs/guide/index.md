@@ -35,7 +35,7 @@ pnpm build:assets
 
 脚本从当前工作树复制两份源码到 `build-output/vscodium`。 `--prepare-only` 可以检查准备结果。 `--skip-source` 按平台、版本和提交复用已有目录。重新打包已有编译产物时用 `--assets --skip-source --skip-build`。Windows 安装包需要 WiX Toolset 3 和 7-Zip，GitHub Actions 提供 CI 配置。
 
-产品默认关闭自动更新。Windows x64 是当前 PR 和发行工作流启用的构建平台。发行流程见[发布记录](../changelog/index.md)及根目录的 `scripts/release.sh`。
+产品配置位于 `packages/vscode/product.json`。构建前会按 `packages/vscode/resources/win32/windows-identity.lock.json` 校验 Windows 安装身份，许可证从仓库根目录复制到发行目录。产品默认关闭自动更新。Windows x64 是当前 PR 和发行工作流启用的构建平台。发行流程见[发布记录](../changelog/index.md)及根目录的 `scripts/release.sh`。
 
 ## 更新上游
 

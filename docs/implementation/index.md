@@ -6,6 +6,8 @@
 | `packages/vscode/src/vs/workbench/browser/parts/ribbon/ribbonService.ts` | Ribbon 服务和扩展贡献结构 |
 | `packages/vscode/src/vs/workbench/test/browser/parts/ribbon/` | Ribbon 浏览器回归测试 |
 | `packages/vscode/product.json` | VSCodemo 品牌、扩展市场和安装身份 |
+| `packages/vscode/resources/branding/` | 图标原稿、生成工具和附加公告 |
+| `packages/vscode/resources/win32/` | Windows 平台资源、MSI 位图和安装身份锁 |
 | `packages/vscode/build/` | VS Code 的 pnpm 安装、编译和平台产物布局 |
 | `packages/vscodium/build/` | 平台安装包、压缩包与打包工具 |
 

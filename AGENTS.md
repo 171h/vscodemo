@@ -14,7 +14,7 @@
 
 ## 代码和构建约束
 
-- 在 `packages/vscode` 直接维护宿主源码、Ribbon 和 `product.json`。优先使用公开扩展 API，其次是产品配置，再是最小的核心注入点。
+- 在 `packages/vscode` 直接维护宿主源码、Ribbon 和 `product.json`。品牌资源在 `packages/vscode/resources/branding`，Windows 安装身份锁与安装器素材在 `packages/vscode/resources/win32`。优先使用公开扩展 API，其次是产品配置，再是最小的核心注入点。
 - 在 `packages/vscodium` 维护构建和打包工具。根目录 `scripts/build.sh` 读取当前工作树源码，并在 `build-output/vscodium` 运行发行构建。维护修改后的源码及其 Git 提交。
 - `upstream.lock.json` 记录两份源码的上游基线。升级时检查继承的行为、直接维护的功能和 pnpm 依赖，并同步更新锁及发布记录。
 - 调整 Ribbon 时检查 `contributes.ribbon`、命令参数和保存布局的兼容性。沿用上游命名、本地化、事件与资源释放规范。裁剪 contribution 或 import 前检查依赖闭包和幸存引用。

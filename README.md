@@ -4,7 +4,7 @@ VSCodemo 是面向扩展开发与调试的 VS Code 宿主，包含 Ribbon 功能
 
 | 路径 | 内容 |
 | --- | --- |
-| `packages/vscode/` | VS Code 工作台源码、Ribbon 扩展点、测试和产品配置 |
+| `packages/vscode/` | VS Code 工作台源码、Ribbon 扩展点、测试、产品配置和品牌资源 |
 | `packages/vscodium/` | VSCodium 构建、打包和发布辅助工具 |
 | `upstream.lock.json` | 两份上游源码的仓库、版本和原始提交 |
 | `build-output/vscodium/` | 发行构建目录，安装包和压缩包位于其 `assets/` 子目录 |
