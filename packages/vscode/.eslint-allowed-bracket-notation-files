@@ -233,7 +233,7 @@ src/vs/workbench/contrib/welcomeAgentSessions/browser/agentSessionsWelcomeInput.
 src/vs/workbench/services/agentHost/test/common/agentHostResourceService.test.ts
 src/vs/workbench/services/chat/common/chatEntitlementService.ts
 
-# Agents Window (11 files)
+# Agents Window (10 files)
 src/vs/sessions/contrib/automations/browser/automationService.ts
 src/vs/sessions/contrib/github/browser/githubApiClient.ts
 src/vs/sessions/contrib/github/common/utils.ts
