@@ -59,7 +59,7 @@ async function main() {
 	// Can't require this until after dependencies are installed
 	const { setGlobalDispatcher } = await import('undici');
 	const { getDownloadDispatcher } = await import('./downloadProxy.ts');
-	setGlobalDispatcher(getDownloadDispatcher('https://api.github.com/'));
+	setGlobalDispatcher(await getDownloadDispatcher('https://api.github.com/'));
 	const { getBuiltInExtensions } = await import('./builtInExtensions.ts');
 	await getBuiltInExtensions();
 }

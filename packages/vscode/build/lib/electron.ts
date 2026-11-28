@@ -266,10 +266,10 @@ function getElectron(arch: string): () => NodeJS.ReadWriteStream {
 	};
 }
 
-function configureElectronDownloads(): void {
+async function configureElectronDownloads(): Promise<void> {
 	// Scope the dispatcher to this command. Packaged builds also import the config above.
 	const target = process.env.npm_config_electron_mirror || process.env.npm_package_config_electron_mirror || process.env.ELECTRON_MIRROR || 'https://github.com/';
-	const dispatcher = getDownloadDispatcher(target);
+	const dispatcher = await getDownloadDispatcher(target);
 	setGlobalDispatcher(new RetryAgent(dispatcher, {
 		maxRetries: 3,
 		methods: ['GET', 'HEAD'],
@@ -279,7 +279,7 @@ function configureElectronDownloads(): void {
 
 async function main(arch: string = process.arch): Promise<void> {
 	if (!electronFeed) {
-		configureElectronDownloads();
+		await configureElectronDownloads();
 	}
 	const electronPath = path.join(root, '.build', 'electron');
 	await util.rimraf(electronPath)();
