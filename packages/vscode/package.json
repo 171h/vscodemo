@@ -264,6 +264,9 @@
   },
   "overrides": {
     "@typescript-eslint/types": "8.66.0",
+    "@vscode/l10n-dev@0.0.35": {
+      "web-tree-sitter": "0.23.0"
+    },
     "node-gyp-build": "4.8.1",
     "kerberos@2.1.1": {
       "node-addon-api": "7.1.0"
