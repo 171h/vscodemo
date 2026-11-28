@@ -127,7 +127,7 @@ function fromLocalNormal(extensionPath: string): Stream {
 	const vsce = require('@vscodium/vsce') as typeof import('@vscodium/vsce');
 	const result = es.through();
 
-	vsce.listFiles({ cwd: extensionPath, packageManager: vsce.PackageManager.Npm })
+	vsce.listFiles({ cwd: extensionPath, packageManager: vsce.PackageManager.None })
 		.then(fileNames => {
 			const files = fileNames
 				.map(fileName => path.join(extensionPath, fileName))
