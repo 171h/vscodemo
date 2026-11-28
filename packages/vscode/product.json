@@ -31,7 +31,7 @@
 	"linuxDesktopName": "com.visualstudio.CodeOSS",
 	"linuxIconName": "vscodemo",
 	"licenseFileName": "LICENSE.txt",
-	"reportIssueUrl": "https://github.com/VSCodium/vscodium/issues/new",
+	"reportIssueUrl": "https://github.com/171h/vscodemo/issues/new",
 	"nodejsArtifactFeed": "",
 	"electronArtifactFeed": "",
 	"urlProtocol": "vscodemo",

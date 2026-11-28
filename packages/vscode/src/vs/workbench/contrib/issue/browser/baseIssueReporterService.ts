@@ -83,7 +83,6 @@ export class BaseIssueReporterService extends Disposable {
 		public product: IProductConfiguration,
 		public readonly window: Window,
 		public readonly isWeb: boolean,
-		private readonly fetcher: typeof fetch = (input, init) => fetch(input, init),
 		@IIssueFormService public readonly issueFormService: IIssueFormService,
 		@IThemeService public readonly themeService: IThemeService,
 		@IFileService public readonly fileService: IFileService,
@@ -852,7 +851,7 @@ export class BaseIssueReporterService extends Disposable {
 	public searchVSCodeIssues(title: string, _issueDescription?: string): void {
 		this.clearSearchResults();
 		if (title) {
-			this.searchGitHub('171h/vscodemo', title, this.similarIssueSearchGeneration);
+			this.searchProductIssues(title);
 		}
 	}
 
@@ -869,7 +868,14 @@ export class BaseIssueReporterService extends Disposable {
 			return this.searchMarketplaceIssues(title);
 		}
 
-		this.searchGitHub('171h/vscodemo', title, this.similarIssueSearchGeneration);
+		this.searchProductIssues(title);
+	}
+
+	private searchProductIssues(title: string): void {
+		const gitHubInfo = this.product.reportIssueUrl && this.parseGitHubUrl(this.product.reportIssueUrl);
+		if (gitHubInfo) {
+			this.searchGitHub(`${gitHubInfo.owner}/${gitHubInfo.repositoryName}`, title, this.similarIssueSearchGeneration);
+		}
 	}
 
 	private searchExtensionIssues(title: string): void {

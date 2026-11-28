@@ -28,15 +28,8 @@ suite('BaseIssueReporterService', () => {
 	const currentIssue: ISimilarIssue = { html_url: 'https://github.com/owner/repo/issues/1', title: 'Current issue' };
 	const staleIssue: ISimilarIssue = { html_url: 'https://github.com/owner/repo/issues/2', title: 'Stale issue' };
 
-	function createDuplicateResponse(candidates: readonly ISimilarIssue[]): Response {
-		return new class extends Response {
-			override async json(): Promise<{ candidates: readonly ISimilarIssue[] }> { return { candidates }; }
-		}();
-	}
-
 	function createReporter(
 		searchGitHubIssues: IIssueFormService['searchGitHubIssues'] = async () => [currentIssue],
-		fetcher: typeof fetch = async () => { throw new Error('Unexpected duplicate search'); },
 	) {
 		const iframe = document.createElement('iframe');
 		document.body.appendChild(iframe);
@@ -77,8 +70,9 @@ suite('BaseIssueReporterService', () => {
 		}, { type: 'test', arch: 'test', release: 'test' }, new class extends mock<IProductConfiguration>() {
 			override readonly nameShort = 'Test';
 			override readonly version = '1.0.0';
+			override readonly reportIssueUrl = 'https://github.com/owner/product/issues';
 			override readonly reportMarketplaceIssueUrl = 'https://github.com/owner/marketplace/issues';
-		}(), targetWindow, true, fetcher));
+		}(), targetWindow, true));
 		reporter.issueReporterModel.update({
 			selectedExtension: {
 				id: 'publisher.extension', name: 'extension', displayName: 'Extension', version: '1.0.0',
@@ -91,21 +85,24 @@ suite('BaseIssueReporterService', () => {
 
 	for (const source of ['marketplace', 'extension'] as const) {
 		for (const timing of ['debounce', 'active'] as const) {
-			test(`stale duplicate results do not cancel a ${source} search during ${timing}`, () => runWithFakedTimers({}, async () => {
-				const duplicates = new DeferredPromise<Response>();
+			test(`stale product results do not cancel a ${source} search during ${timing}`, () => runWithFakedTimers({}, async () => {
+				const productSearch = new DeferredPromise<readonly ISimilarIssue[]>();
 				const search = new DeferredPromise<readonly ISimilarIssue[]>();
 				const calls: { repo: string; title: string; signal: AbortSignal }[] = [];
 				const { reporter, results } = createReporter((repo, title, signal) => {
+					if (repo === 'owner/product') {
+						return productSearch.p;
+					}
 					calls.push({ repo, title, signal });
 					return search.p;
-				}, () => duplicates.p);
+				});
 				reporter.searchVSCodeIssues('Previous title', 'Previous description');
 				await timeout(301);
 				reporter.searchIssues('Current title', source === 'extension', source === 'marketplace');
 				if (timing === 'active') {
 					await timeout(301);
 				}
-				await duplicates.complete(createDuplicateResponse([staleIssue]));
+				await productSearch.complete([staleIssue]);
 				await timeout(0);
 				if (timing === 'debounce') {
 					assert.strictEqual(calls.length, 0);
@@ -124,32 +121,23 @@ suite('BaseIssueReporterService', () => {
 		}
 	}
 
-	test('renders current product duplicate results without cancelling their request', () => runWithFakedTimers({}, async () => {
-		let request: RequestInit | undefined;
-		const { reporter, results } = createReporter(undefined, async (_url, init) => {
-			request = init;
-			return createDuplicateResponse([currentIssue]);
+	test('renders search results from the configured product repository', () => runWithFakedTimers({}, async () => {
+		const calls: string[][] = [];
+		const { reporter, results } = createReporter(async (repository, title) => {
+			calls.push([repository, title]);
+			return [currentIssue];
 		});
 		reporter.searchVSCodeIssues('Current title', 'Current description');
 		await timeout(301);
-		assert.deepStrictEqual({
-			method: request?.method,
-			body: request?.body,
-			aborted: request?.signal?.aborted,
-			titles: Array.from(results.querySelectorAll('a'), link => link.textContent),
-		}, {
-			method: 'POST',
-			body: JSON.stringify({ title: 'Current title', body: 'Current description' }),
-			aborted: false,
-			titles: [currentIssue.title],
-		});
+		assert.deepStrictEqual(calls, [['owner/product', 'Current title']]);
+		assert.strictEqual(results.querySelector('a')?.textContent, currentIssue.title);
 	}));
 
-	test('editing a Marketplace description does not start a product duplicate search', () => runWithFakedTimers({}, async () => {
-		let duplicateCalls = 0;
-		const { reporter, title, description, results } = createReporter(undefined, async () => {
-			duplicateCalls++;
-			return createDuplicateResponse([staleIssue]);
+	test('editing a Marketplace description keeps the search scoped to the Marketplace', () => runWithFakedTimers({}, async () => {
+		const calls: string[] = [];
+		const { reporter, title, description, results } = createReporter(async repository => {
+			calls.push(repository);
+			return [currentIssue];
 		});
 		reporter.issueReporterModel.update({ fileOnExtension: false, fileOnMarketplace: true });
 		reporter.setEventHandlers();
@@ -158,10 +146,8 @@ suite('BaseIssueReporterService', () => {
 		description.value = 'Updated description';
 		description.dispatchEvent(new Event('input'));
 		await timeout(301);
-		assert.deepStrictEqual({
-			duplicateCalls,
-			titles: Array.from(results.querySelectorAll('a'), link => link.textContent),
-		}, { duplicateCalls: 0, titles: [currentIssue.title] });
+		assert.deepStrictEqual(calls, ['owner/marketplace']);
+		assert.strictEqual(results.querySelector('a')?.textContent, currentIssue.title);
 	}));
 
 	test('failed GitHub searches do not keep results for the previous title', () => runWithFakedTimers({}, async () => {
@@ -181,15 +167,12 @@ suite('BaseIssueReporterService', () => {
 		}, { titles: [], count: 0, warnings: ['[IssueReporter] Error fetching GitHub issues'] });
 	}));
 
-	for (const backend of ['github', 'duplicates'] as const) {
+	for (const backend of ['marketplace', 'product'] as const) {
 		for (const action of ['clear', 'dispose'] as const) {
 			test(`${action} cancels a debounced ${backend} search`, () => runWithFakedTimers({}, async () => {
 				let calls = 0;
-				const { reporter } = createReporter(async () => { calls++; return []; }, async () => {
-					calls++;
-					return createDuplicateResponse([]);
-				});
-				reporter.searchIssues('Title', false, backend === 'github');
+				const { reporter } = createReporter(async () => { calls++; return []; });
+				reporter.searchIssues('Title', false, backend === 'marketplace');
 				if (action === 'clear') {
 					reporter.clearSearchResults();
 				} else {
@@ -206,12 +189,8 @@ suite('BaseIssueReporterService', () => {
 					signal = requestSignal;
 					await pending.p;
 					return [staleIssue];
-				}, async (_url, init) => {
-					signal = init?.signal;
-					await pending.p;
-					return createDuplicateResponse([staleIssue]);
 				});
-				reporter.searchIssues('Title', false, backend === 'github');
+				reporter.searchIssues('Title', false, backend === 'marketplace');
 				await timeout(301);
 				if (action === 'clear') {
 					reporter.clearSearchResults();
