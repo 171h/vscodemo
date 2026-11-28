@@ -6,7 +6,7 @@ import path from 'path';
 import { spawn } from 'child_process';
 import { promises as fs } from 'fs';
 
-const npm = process.platform === 'win32' ? 'npm.cmd' : 'npm';
+const pnpm = process.platform === 'win32' ? 'pnpm.cmd' : 'pnpm';
 const rootDir = path.resolve(import.meta.dirname, '..', '..');
 
 function runProcess(command: string, args: ReadonlyArray<string> = []) {
@@ -27,21 +27,21 @@ async function exists(subdir: string) {
 }
 
 async function ensureNodeModules() {
-	if (!(await exists('node_modules'))) {
-		await runProcess(npm, ['ci']);
+	if (!(await exists('node_modules/.postinstall-state'))) {
+		await runProcess(pnpm, ['run', 'install-fast']);
 	}
 }
 
 async function getElectron() {
 	const { shouldDownloadElectron } = await import('./electronVersion.ts');
 	if (shouldDownloadElectron(rootDir)) {
-		await runProcess(npm, ['run', 'electron']);
+		await runProcess(pnpm, ['run', 'electron']);
 	}
 }
 
 async function ensureCompiled() {
 	if (!(await exists('out'))) {
-		await runProcess(npm, ['run', 'compile']);
+		await runProcess(pnpm, ['run', 'compile']);
 	}
 }
 

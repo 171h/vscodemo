@@ -1,0 +1,52 @@
+/*---------------------------------------------------------------------------------------------
+ *  Copyright (c) Microsoft Corporation. All rights reserved.
+ *  Licensed under the MIT License. See License.txt in the project root for license information.
+ *--------------------------------------------------------------------------------------------*/
+
+// 使用平铺的依赖目录，供 VS Code 和扩展的现有打包器归档。
+import { execFileSync } from 'node:child_process';
+import { existsSync, readFileSync } from 'node:fs';
+import path from 'node:path';
+
+export const pnpm = 'pnpm';
+const allowedBuilds = [
+	'@azure/msal-node-extensions', '@azure/msal-node-runtime', '@parcel/watcher',
+	'@playwright/browser-chromium', '@vscode/deviceid', '@vscode/fs-copyfile',
+	'@vscode/native-watchdog', '@vscode/ripgrep', '@vscode/spdlog', '@vscode/sqlite3', '@vscode/vsce-sign',
+	'@vscode/windows-ca-certs', '@vscode/windows-mutex', '@vscode/windows-process-tree',
+	'@vscode/windows-registry', '@vscodium/native-keymap', '@vscodium/policy-watcher',
+	'bufferutil', 'esbuild', 'foundry-local-sdk',
+	'fsevents', 'kerberos', 'keytar', 'native-is-elevated', 'node-pty',
+	'tree-sitter', 'tree-sitter-javascript', 'tree-sitter-typescript', 'utf-8-validate',
+	'windows-foreground-love',
+];
+
+const deniedBuilds = ['cpu-features', 'es5-ext', 'husky', 'koffi', 'protobufjs', 'ssh2'];
+
+export function installArgs(cwd: string) {
+	return [
+		'install', '--frozen-lockfile', '--node-linker=hoisted',
+		...(existsSync(path.join(cwd, 'pnpm-workspace.yaml')) ? [] : ['--ignore-workspace']),
+		'--config.package-import-method=copy',
+		...allowedBuilds.flatMap(name => ['--allow-build', name]),
+		...deniedBuilds.flatMap(name => ['--allow-build', '!' + name]),
+	];
+}
+
+export function installDependencies(cwd: string, env = process.env, force = false) {
+	const args = installArgs(cwd);
+	execFileSync(pnpm, force ? [...args, '--force'] : args, {
+		cwd, env, stdio: 'inherit', shell: process.platform === 'win32',
+	});
+}
+
+export function readNativeConfig(file: string): NodeJS.ProcessEnv {
+	const result: NodeJS.ProcessEnv = {};
+	for (const line of readFileSync(file, 'utf8').split(/\r?\n/)) {
+		const pair = /^([\w-]+)=(.*)$/.exec(line);
+		if (pair) {
+			result['npm_config_' + pair[1].replaceAll('-', '_')] = pair[2].replace(/^"(.*)"$/, '$1');
+		}
+	}
+	return result;
+}

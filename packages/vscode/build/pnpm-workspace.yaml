@@ -1,0 +1,4 @@
+packages: []
+overrides:
+  "path-scurry>lru-cache": "11.2.1"
+  "yauzl": "^3.3.1"

@@ -1,0 +1,3 @@
+packages: []
+overrides:
+  "node-gyp-build": "4.8.1"

@@ -6,7 +6,7 @@
 import { existsSync } from 'fs';
 
 /**
- * Complete list of directories where npm should be executed to install node modules
+ * Complete list of directories where pnpm should be executed to install node modules
  */
 export const dirs = [
 	'',
@@ -52,8 +52,7 @@ export const dirs = [
 	'extensions/vscode-colorize-tests',
 	'extensions/vscode-colorize-perf-tests',
 	'extensions/vscode-test-resolver',
-	'remote',
-	'remote/web',
+	...(process.env['VSCODE_SKIP_REMOTE_DEPENDENCIES'] === '1' ? [] : ['remote', 'remote/web']),
 	'test/automation',
 	'test/integration/browser',
 	'test/monaco',
@@ -68,6 +67,7 @@ export const dirs = [
 
 if (existsSync(`${import.meta.dirname}/../../.build/distro/npm`)) {
 	dirs.push('.build/distro/npm');
-	dirs.push('.build/distro/npm/remote');
-	dirs.push('.build/distro/npm/remote/web');
+	if (process.env['VSCODE_SKIP_REMOTE_DEPENDENCIES'] !== '1') {
+		dirs.push('.build/distro/npm/remote', '.build/distro/npm/remote/web');
+	}
 }

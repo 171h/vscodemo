@@ -1,0 +1,3 @@
+packages: []
+overrides:
+  "vscode-css-languageservice>vscode-languageserver-types": "3.18.3"

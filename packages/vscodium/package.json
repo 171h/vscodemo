@@ -1,0 +1,8 @@
+{
+  "name": "@vscodemo/vscodium",
+  "private": true,
+  "scripts": {
+    "build": "bash ../../scripts/build.sh",
+    "build:assets": "bash ../../scripts/build.sh --assets"
+  }
+}

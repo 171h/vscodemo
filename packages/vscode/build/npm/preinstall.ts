@@ -8,6 +8,7 @@ import * as child_process from 'child_process';
 import * as os from 'os';
 import { isUpToDate, forceInstallMessage } from './installStateHash.ts';
 import { isCloudSandbox } from './cloudSandbox.ts';
+import { installDependencies } from './pnpm.ts';
 
 if (!process.env['VSCODE_SKIP_NODE_VERSION_CHECK']) {
 	// Get the running Node.js version
@@ -38,19 +39,9 @@ if (!process.env['VSCODE_SKIP_NODE_VERSION_CHECK']) {
 	}
 }
 
-if (process.env.npm_execpath?.includes('yarn')) {
-	console.error('\x1b[1;31m*** Seems like you are using `yarn` which is not supported in this repo any more, please use `npm i` instead. ***\x1b[0;0m');
+if (process.env.npm_config_user_agent && !process.env.npm_config_user_agent.startsWith('pnpm/')) {
+	console.error('\x1b[1;31m*** Please use `pnpm run install-fast` to install VS Code dependencies. ***\x1b[0;0m');
 	throw new Error();
-}
-
-const npmUserAgent = process.env.npm_config_user_agent;
-const npmVersionMatch = npmUserAgent?.match(/npm\/(\d+)\.(\d+)\.(\d+)/);
-if (npmVersionMatch) {
-	const npmMajor = parseInt(npmVersionMatch[1]);
-	if (npmMajor >= 13) {
-		console.error(`\x1b[1;31m*** Please use npm version < 13.0.0. Currently using v${npmUserAgent}.\x1b[0;0m`);
-		throw new Error();
-	}
 }
 
 // Fast path: if nothing changed since last successful install, skip everything.
@@ -121,16 +112,9 @@ function hasSupportedVisualStudioVersion() {
 }
 
 function installHeaders() {
-	const npm = process.platform === 'win32' ? 'npm.cmd' : 'npm';
-	child_process.execSync(`${npm} ${process.env.npm_command || 'ci'}`, {
-		env: process.env,
-		cwd: path.join(import.meta.dirname, 'gyp'),
-		stdio: 'inherit'
-	});
+	installDependencies(path.join(import.meta.dirname, 'gyp'));
 
-	// The node gyp package got installed using the above npm command using the gyp/package.json
-	// file checked into our repository. So from that point it is safe to construct the path
-	// to that executable
+	// Use the workspace's pinned node-gyp after installing it.
 	const node_gyp = process.platform === 'win32'
 		? path.join(import.meta.dirname, 'gyp', 'node_modules', '.bin', 'node-gyp.cmd')
 		: path.join(import.meta.dirname, 'gyp', 'node_modules', '.bin', 'node-gyp');

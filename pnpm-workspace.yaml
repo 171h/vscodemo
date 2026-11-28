@@ -1,2 +1,9 @@
+packages:
+  - packages/vscode
+  - packages/vscodium
+
+# VS Code 独立安装各 Electron、Node.js 和扩展依赖树。
+recursiveInstall: false
+sharedWorkspaceLockfile: false
 allowBuilds:
   esbuild: true

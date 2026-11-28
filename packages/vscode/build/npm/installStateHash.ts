@@ -16,9 +16,9 @@ export const forceInstallMessage = 'Run \x1b[36mnode build/npm/fast-install.ts -
 export function collectInputFiles(): string[] {
 	const files: string[] = [];
 
-	for (const dir of dirs) {
+	for (const dir of [...dirs, 'build/npm/gyp']) {
 		const base = dir === '' ? root : path.join(root, dir);
-		for (const file of ['package.json', 'package-lock.json', '.npmrc']) {
+		for (const file of ['package.json', 'pnpm-lock.yaml', '.npmrc']) {
 			const filePath = path.join(base, file);
 			if (fs.existsSync(filePath)) {
 				files.push(filePath);
@@ -26,7 +26,7 @@ export function collectInputFiles(): string[] {
 		}
 	}
 
-	files.push(path.join(root, '.nvmrc'));
+	files.push(path.join(root, '.nvmrc'), path.join(import.meta.dirname, 'pnpm.ts'));
 
 	return files;
 }

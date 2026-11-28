@@ -12,7 +12,7 @@ import { root, stateFile, stateContentsFile, computeState, computeContents, isUp
 import { ensureElectronTypes } from './electronTypes.ts';
 import { finishCloudSandbox } from './cloudSandbox.ts';
 
-const npm = process.platform === 'win32' ? 'npm.cmd' : 'npm';
+import { installArgs, pnpm, readNativeConfig } from './pnpm.ts';
 const rootNpmrcConfigKeys = getNpmrcConfigKeys(path.join(root, '.npmrc'));
 
 function log(dir: string, message: string) {
@@ -54,15 +54,13 @@ function spawnAsync(command: string, args: string[], opts: child_process.SpawnOp
 	});
 }
 
-async function npmInstallAsync(dir: string, opts?: child_process.SpawnOptions): Promise<void> {
+async function pnpmInstallAsync(dir: string, opts?: child_process.SpawnOptions): Promise<void> {
 	const finalOpts: child_process.SpawnOptions = {
 		env: { ...process.env },
 		...(opts ?? {}),
 		cwd: path.join(root, dir),
 		shell: true,
 	};
-
-	const command = process.env['npm_command'] || 'install';
 
 	if (process.env['VSCODE_REMOTE_DEPENDENCIES_CONTAINER_NAME'] && /^(.build\/distro\/npm\/)?remote$/.test(dir)) {
 		const syncOpts: child_process.SpawnSyncOptions = {
@@ -72,6 +70,11 @@ async function npmInstallAsync(dir: string, opts?: child_process.SpawnOptions): 
 			shell: true,
 		};
 		const userinfo = os.userInfo();
+		const containerDir = '/root/vscode/' + dir;
+		const workspaceMount = process.env['VSCODE_HOST_MOUNT'] || root;
+		const extraMounts = process.env['VSCODE_NPMRC_PATH'] ? ['-v', `${process.env['VSCODE_NPMRC_PATH']}:/root/.npmrc:ro`] : [];
+		const nativeEnvironment = Object.keys(readNativeConfig(path.join(root, dir, '.npmrc')))
+			.flatMap(key => ['-e', key]);
 		log(dir, `Installing dependencies inside container ${process.env['VSCODE_REMOTE_DEPENDENCIES_CONTAINER_NAME']}...`);
 
 		const emulateArchList = ['arm64', 'arm', 'ppc64', 'riscv64', 's390x', 'loong64'];
@@ -82,17 +85,17 @@ async function npmInstallAsync(dir: string, opts?: child_process.SpawnOptions): 
 		run('sudo', [
 			'docker', 'run',
 			'-e', 'GITHUB_TOKEN',
-			'-v', `${process.env['VSCODE_HOST_MOUNT']}:/root/vscode`,
-			'-v', `${process.env['VSCODE_HOST_MOUNT']}/.build/.gitconfig-distro:/root/.gitconfig`,
-			'-v', `${process.env['VSCODE_NPMRC_PATH']}:/root/.npmrc`,
-			'-w', path.resolve('/root/vscode', dir),
+			'-v', `${workspaceMount}:/root/vscode`,
+			...extraMounts,
+			...nativeEnvironment,
+			'-w', containerDir,
 			process.env['VSCODE_REMOTE_DEPENDENCIES_CONTAINER_NAME'],
-			'sh', '-c', `\"chown -R root:root ${path.resolve('/root/vscode', dir)} && export PATH="/root/vscode/.build/nodejs-musl/usr/local/bin:$PATH" && npm i -g node-gyp-build && npm ci\"`
+			'sh', '-c', `"if [ -x /root/vscode/.build/nodejs-musl/usr/local/bin/node ]; then export PATH=/root/vscode/.build/nodejs-musl/usr/local/bin:\$PATH; fi; corepack pnpm@12.14.0 ${installArgs(finalOpts.cwd!).map(arg => arg.replace('!', '\!')).join(' ')}"`
 		], syncOpts);
 		run('sudo', ['chown', '-R', `${userinfo.uid}:${userinfo.gid}`, `${path.resolve(root, dir)}`], syncOpts);
 	} else {
 		log(dir, 'Installing dependencies...');
-		const output = await spawnAsync(npm, command.split(' '), finalOpts);
+		const output = await spawnAsync(pnpm, installArgs(finalOpts.cwd!), finalOpts);
 		if (output.trim()) {
 			for (const line of output.trim().split('\n')) {
 				log(dir, line);
@@ -103,16 +106,7 @@ async function npmInstallAsync(dir: string, opts?: child_process.SpawnOptions): 
 }
 
 function setNpmrcConfig(dir: string, env: NodeJS.ProcessEnv) {
-	const npmrcPath = path.join(root, dir, '.npmrc');
-	const lines = fs.readFileSync(npmrcPath, 'utf8').split('\n');
-
-	for (const line of lines) {
-		const trimmedLine = line.trim();
-		if (trimmedLine && !trimmedLine.startsWith('#')) {
-			const [key, value] = trimmedLine.split('=');
-			env[`npm_config_${key}`] = value.replace(/^"(.*)"$/, '$1');
-		}
-	}
+	Object.assign(env, readNativeConfig(path.join(root, dir, '.npmrc')));
 
 	// Use our bundled node-gyp version
 	env['npm_config_node_gyp'] =
@@ -247,8 +241,8 @@ async function main() {
 	if (!process.env['VSCODE_FORCE_INSTALL'] && isUpToDate()) {
 		finishCloudSandbox();
 		log('.', 'All dependencies up to date, skipping postinstall.');
-		child_process.execSync('git config pull.rebase merges');
-		child_process.execSync('git config blame.ignoreRevsFile .git-blame-ignore-revs');
+
+
 		return;
 	}
 
@@ -271,7 +265,7 @@ async function main() {
 				if (process.env['CXXFLAGS']) { env['CXXFLAGS'] = ''; }
 				if (process.env['LDFLAGS']) { env['LDFLAGS'] = ''; }
 				setNpmrcConfig('build', env);
-				return npmInstallAsync('build', { env });
+				return pnpmInstallAsync('build', { env });
 			});
 			continue;
 		}
@@ -297,7 +291,7 @@ async function main() {
 				if (process.env['VSCODE_REMOTE_LDFLAGS']) { env['LDFLAGS'] = process.env['VSCODE_REMOTE_LDFLAGS']; }
 				if (process.env['VSCODE_REMOTE_NODE_GYP']) { env['npm_config_node_gyp'] = process.env['VSCODE_REMOTE_NODE_GYP']; }
 				setNpmrcConfig('remote', env);
-				return npmInstallAsync(remoteDir, { env });
+				return pnpmInstallAsync(remoteDir, { env });
 			});
 			continue;
 		}
@@ -306,7 +300,7 @@ async function main() {
 		parallelTasks.push(() => {
 			const env = { ...process.env };
 			clearInheritedNpmrcConfig(taskDir, env);
-			return npmInstallAsync(taskDir, { env });
+			return pnpmInstallAsync(taskDir, { env });
 		});
 	}
 
@@ -317,11 +311,10 @@ async function main() {
 
 	// JS-only dirs run in parallel
 	const concurrency = Math.min(os.cpus().length, 8);
-	log('.', `Running ${parallelTasks.length} npm installs with concurrency ${concurrency}...`);
+	log('.', `Running ${parallelTasks.length} pnpm installs with concurrency ${concurrency}...`);
 	await runWithConcurrency(parallelTasks, concurrency);
 
-	child_process.execSync('git config pull.rebase merges');
-	child_process.execSync('git config blame.ignoreRevsFile .git-blame-ignore-revs');
+
 
 	finishCloudSandbox();
 

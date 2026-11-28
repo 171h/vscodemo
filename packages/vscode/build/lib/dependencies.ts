@@ -8,44 +8,24 @@ import path from 'path';
 import cp from 'child_process';
 const root = fs.realpathSync(path.dirname(path.dirname(import.meta.dirname)));
 
-function getNpmProductionDependencies(folder: string): string[] {
-	let raw: string;
-
-	try {
-		raw = cp.execSync('npm ls --all --omit=dev --parseable', { cwd: folder, encoding: 'utf8', env: { ...process.env, NODE_ENV: 'production' }, stdio: [null, null, null] });
-	} catch (err) {
-		const regex = /^npm ERR! .*$/gm;
-		let match: RegExpExecArray | null;
-
-		while (match = regex.exec(err.message)) {
-			if (/ELSPROBLEMS/.test(match[0])) {
-				continue;
-			} else if (/invalid: xterm/.test(match[0])) {
-				continue;
-			} else if (/A complete log of this run/.test(match[0])) {
-				continue;
-			} else {
-				throw err;
-			}
-		}
-
-		raw = err.stdout;
-	}
-
-	return raw.split(/\r?\n/).filter(line => {
-		return !!line.trim() && path.relative(root, line) !== path.relative(root, folder);
+function getPnpmProductionDependencies(folder: string): string[] {
+	const directory = fs.realpathSync(folder);
+	const output = cp.execFileSync('pnpm', ['list', '--ignore-workspace', '--prod', '--depth', 'Infinity', '--parseable'], {
+		cwd: directory, encoding: 'utf8', shell: process.platform === 'win32',
 	});
+	return output.split(/\r?\n/).filter(Boolean).map(p => path.resolve(p)).filter(p =>
+		path.relative(directory, p).startsWith('node_modules' + path.sep) && fs.existsSync(p));
 }
 
 export function getProductionDependencies(folderPath: string): string[] {
-	const result = getNpmProductionDependencies(folderPath);
+	const result = getPnpmProductionDependencies(folderPath);
 	// Account for distro npm dependencies
 	const realFolderPath = fs.realpathSync(folderPath);
 	const relativeFolderPath = path.relative(root, realFolderPath);
 	const distroFolderPath = `${root}/.build/distro/npm/${relativeFolderPath}`;
 
 	if (fs.existsSync(distroFolderPath)) {
-		result.push(...getNpmProductionDependencies(distroFolderPath));
+		result.push(...getPnpmProductionDependencies(distroFolderPath));
 	}
 
 	return [...new Set(result)];

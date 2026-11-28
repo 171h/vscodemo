@@ -3,7 +3,9 @@
  *  Licensed under the MIT License. See License.txt in the project root for license information.
  *--------------------------------------------------------------------------------------------*/
 
-import * as child_process from 'child_process';
+import { execFileSync } from 'child_process';
+import { installDependencies, readNativeConfig } from './pnpm.ts';
+import path from 'node:path';
 import { ensureElectronTypes } from './electronTypes.ts';
 import { root, isUpToDate, forceInstallMessage } from './installStateHash.ts';
 import { finishCloudSandbox } from './cloudSandbox.ts';
@@ -19,12 +21,13 @@ if (!process.argv.includes('--force') && isUpToDate()) {
 	process.exit(0);
 }
 
-const npm = process.platform === 'win32' ? 'npm.cmd' : 'npm';
-const result = child_process.spawnSync(npm, ['install'], {
-	cwd: root,
-	stdio: 'inherit',
-	shell: true,
-	env: { ...process.env, VSCODE_FORCE_INSTALL: '1' },
-});
-
-process.exit(result.status ?? 1);
+const env = { ...process.env, VSCODE_FORCE_INSTALL: '1' };
+delete env.npm_config_user_agent;
+execFileSync(process.execPath, ['build/npm/preinstall.ts'], { cwd: root, stdio: 'inherit', env });
+const nativeEnv = {
+	...env,
+	...readNativeConfig(path.join(root, '.npmrc')),
+	npm_config_node_gyp: path.join(root, 'build', 'npm', 'gyp', 'node_modules', 'node-gyp', 'bin', 'node-gyp.js'),
+};
+installDependencies(root, nativeEnv, true);
+execFileSync(process.execPath, ['build/npm/postinstall.ts'], { cwd: root, stdio: 'inherit', env });
