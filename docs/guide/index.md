@@ -17,6 +17,8 @@ Node.js 以 `packages/vscode/.nvmrc` 为准，pnpm 版本记录在根 `package.j
 
 `pnpm start` 启动桌面开发宿主，首次启动时会准备 Electron 和编译产物，跳过 Playwright 的测试浏览器下载。运行 `pnpm test:browser` 时会按需安装测试浏览器。需要增量编译时，在另一个终端运行 `pnpm dev:watch`。直接编辑 `packages/vscode` 并提交源码。独立开发的扩展可从各自仓库启动，使用 VSCodemo 作为 Extension Development Host。声明格式见[扩展贡献 Ribbon](./ribbon-contribution.md)。
 
+首次下载 Electron 时，命令会优先使用 `HTTPS_PROXY` 或 `HTTP_PROXY`。Windows 未设置这些变量时会读取系统代理，`NO_PROXY` 仍可指定直连地址。也可通过 `ELECTRON_MIRROR` 使用提供相同发布文件的镜像，构建会校验仓库锁定的 SHA-256 值。
+
 ## 客户端宿主的内置扩展
 
 CloudSolve 随桌面宿主加载，扩展 ID 为 `171h.cloudsolve`。构建读取 `packages/cloudsolve/apps/vscode`，用子模块锁定的 pnpm workspace 构建并打包扩展。启动后可打开 `.vsys` 文件使用 CloudSolve。

@@ -11,7 +11,7 @@ const rootDir = path.resolve(import.meta.dirname, '..', '..');
 
 function runProcess(command: string, args: ReadonlyArray<string> = [], env = process.env) {
 	return new Promise<void>((resolve, reject) => {
-		const child = spawn(command, args, { cwd: rootDir, stdio: 'inherit', env, shell: process.platform === 'win32' });
+		const child = spawn(command, args, { cwd: rootDir, stdio: 'inherit', env, shell: process.platform === 'win32' && command === pnpm });
 		child.on('exit', err => !err ? resolve() : process.exit(err ?? 1));
 		child.on('error', reject);
 	});
@@ -37,7 +37,7 @@ async function getElectron() {
 	const { shouldDownloadElectron } = await import('./electronVersion.ts');
 	if (shouldDownloadElectron(rootDir)) {
 		console.log('Downloading Electron for desktop development…');
-		await runProcess(pnpm, ['run', 'electron']);
+		await runProcess(process.execPath, ['build/lib/electron.ts']);
 	}
 }
 
@@ -57,6 +57,9 @@ async function main() {
 	}
 
 	// Can't require this until after dependencies are installed
+	const { setGlobalDispatcher } = await import('undici');
+	const { getDownloadDispatcher } = await import('./downloadProxy.ts');
+	setGlobalDispatcher(getDownloadDispatcher('https://api.github.com/'));
 	const { getBuiltInExtensions } = await import('./builtInExtensions.ts');
 	await getBuiltInExtensions();
 }

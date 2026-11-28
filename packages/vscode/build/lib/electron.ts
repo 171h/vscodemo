@@ -12,6 +12,8 @@ import * as util from './util.ts';
 import { getElectronVersion } from './electronVersion.ts';
 import { getVersion } from './getVersion.ts';
 import { downloadFeedPackage } from './azureFeed.ts';
+import { getDownloadDispatcher } from './downloadProxy.ts';
+import { RetryAgent, setGlobalDispatcher } from 'undici';
 import electron from '@vscode/gulp-electron';
 
 type DarwinDocumentSuffix = 'document' | 'script' | 'file' | 'source code';
@@ -264,7 +266,21 @@ function getElectron(arch: string): () => NodeJS.ReadWriteStream {
 	};
 }
 
+function configureElectronDownloads(): void {
+	// Scope the dispatcher to this command. Packaged builds also import the config above.
+	const target = process.env.npm_config_electron_mirror || process.env.npm_package_config_electron_mirror || process.env.ELECTRON_MIRROR || 'https://github.com/';
+	const dispatcher = getDownloadDispatcher(target);
+	setGlobalDispatcher(new RetryAgent(dispatcher, {
+		maxRetries: 3,
+		methods: ['GET', 'HEAD'],
+		errorCodes: ['ECONNRESET', 'ECONNREFUSED', 'EAI_AGAIN', 'ETIMEDOUT', 'UND_ERR_CONNECT_TIMEOUT', 'UND_ERR_SOCKET'],
+	}));
+}
+
 async function main(arch: string = process.arch): Promise<void> {
+	if (!electronFeed) {
+		configureElectronDownloads();
+	}
 	const electronPath = path.join(root, '.build', 'electron');
 	await util.rimraf(electronPath)();
 	await util.streamToPromise(getElectron(arch)());
