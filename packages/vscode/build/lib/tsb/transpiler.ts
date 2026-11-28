@@ -365,7 +365,11 @@ export class ESBuildTranspiler implements ITranspiler {
 		this._jobs.push(esbuild.transform(file.contents, {
 			...this._transformOpts,
 			format,
-			supported: { ...this._transformOpts.supported, 'dynamic-import': format !== 'cjs' || nodeModules },
+			supported: {
+				...this._transformOpts.supported,
+				'dynamic-import': format !== 'cjs' || nodeModules,
+				'import-attributes': format === 'esm',
+			},
 			sourcefile: file.path,
 		}).then(result => {
 

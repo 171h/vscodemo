@@ -4,10 +4,29 @@
  *--------------------------------------------------------------------------------------------*/
 
 import assert from 'assert';
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
 import { suite, test } from 'node:test';
-import { mapWithConcurrency } from '../transpile.ts';
+import { pathToFileURL } from 'node:url';
+import { mapWithConcurrency, transpileFile } from '../transpile.ts';
 
 suite('transpile', () => {
+	test('preserves JSON import attributes in development output', async () => {
+		const directory = await mkdtemp(path.join(tmpdir(), 'vscode-transpile-json-'));
+		try {
+			const source = path.join(directory, 'source.ts');
+			const output = path.join(directory, 'output.mjs');
+			await writeFile(path.join(directory, 'payload.json'), '{"value":42}');
+			await writeFile(source, "import payload from './payload.json' with { type: 'json' }; export default payload.value;");
+			await transpileFile(source, output);
+			const { default: value } = await import(pathToFileURL(output).href);
+			assert.strictEqual(value, 42);
+		} finally {
+			await rm(directory, { recursive: true, force: true });
+		}
+	});
+
 	test('bounds concurrent work and preserves result order', async () => {
 		let active = 0;
 		let maximumActive = 0;

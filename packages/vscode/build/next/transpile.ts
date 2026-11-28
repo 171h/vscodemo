@@ -16,6 +16,7 @@ const transformOptions: esbuild.TransformOptions = {
 	loader: 'ts',
 	format: 'esm',
 	target: 'es2024',
+	supported: { 'import-attributes': true },
 	sourcemap: 'inline',
 	sourcesContent: false,
 	tsconfigRaw: JSON.stringify({
