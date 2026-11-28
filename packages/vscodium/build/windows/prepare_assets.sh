@@ -2,7 +2,7 @@
 
 cd vscode || { echo "'vscode' dir not found"; exit 1; }
 
-npm run gulp "vscode-win32-${VSCODE_ARCH}-inno-updater"
+pnpm run gulp "vscode-win32-${VSCODE_ARCH}-inno-updater"
 
 # . ../build/windows/appx/build.sh
 
@@ -11,11 +11,11 @@ if [[ "${SHOULD_BUILD_ZIP}" != "no" ]]; then
 fi
 
 if [[ "${SHOULD_BUILD_EXE_SYS}" != "no" ]]; then
-  npm run gulp "vscode-win32-${VSCODE_ARCH}-system-setup"
+  pnpm run gulp "vscode-win32-${VSCODE_ARCH}-system-setup"
 fi
 
 if [[ "${SHOULD_BUILD_EXE_USR}" != "no" ]]; then
-  npm run gulp "vscode-win32-${VSCODE_ARCH}-user-setup"
+  pnpm run gulp "vscode-win32-${VSCODE_ARCH}-user-setup"
 fi
 
 if [[ "${VSCODE_ARCH}" == "ia32" || "${VSCODE_ARCH}" == "x64" ]]; then

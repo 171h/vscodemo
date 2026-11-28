@@ -15,18 +15,18 @@ if [[ -z "${VSCODE_SYSROOT_PREFIX}" ]]; then
 fi
 
 if [[ "${SHOULD_BUILD_DEB}" != "no" ]]; then
-  npm run gulp "vscode-linux-${VSCODE_ARCH}-prepare-deb"
-  npm run gulp "vscode-linux-${VSCODE_ARCH}-build-deb"
+  pnpm run gulp "vscode-linux-${VSCODE_ARCH}-prepare-deb"
+  pnpm run gulp "vscode-linux-${VSCODE_ARCH}-build-deb"
 fi
 
 if [[ "${SHOULD_BUILD_RPM}" != "no" ]]; then
-  npm run gulp "vscode-linux-${VSCODE_ARCH}-prepare-rpm"
-  npm run gulp "vscode-linux-${VSCODE_ARCH}-build-rpm"
+  pnpm run gulp "vscode-linux-${VSCODE_ARCH}-prepare-rpm"
+  pnpm run gulp "vscode-linux-${VSCODE_ARCH}-build-rpm"
 fi
 
 cd ..
 
-if [[ "${CI_BUILD}" == "no" ]]; then
+if [[ "${CI_BUILD}" == "no" && "${SHOULD_BUILD_SNAP}" != "no" ]]; then
   . ./stores/snapcraft/build.sh
 
   if [[ "${SKIP_ASSETS}" == "no" ]]; then

@@ -60,7 +60,3 @@ if [[ "${SHOULD_BUILD_CLI}" != "no" ]]; then
 
   cd ..
 fi
-
-if [[ "${OS_NAME}" != "windows" ]]; then
-  ./prepare_checksums.sh
-fi

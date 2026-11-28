@@ -1,23 +1,22 @@
 #!/usr/bin/env bash
 
-set -e
-
-npm install -g checksum
-
-sum_file() {
-  if [[ -f "${1}" ]]; then
-    echo "Calculating checksum for ${1}"
-    checksum -a sha256 "${1}" > "${1}".sha256
-    checksum "${1}" > "${1}".sha1
-  fi
+set -euo pipefail
+node --input-type=module - <<'NODE'
+import { createHash } from 'node:crypto';
+import { createReadStream, readdirSync, writeFileSync } from 'node:fs';
+for (const entry of readdirSync('assets', { withFileTypes: true })) {
+  if (!entry.isFile() || /\.sha(1|256)$/.test(entry.name)) {
+    continue;
+  }
+  const file = 'assets/' + entry.name;
+  const hashes = ['sha1', 'sha256'].map(name => [name, createHash(name)]);
+  for await (const chunk of createReadStream(file)) {
+    for (const [, digest] of hashes) {
+      digest.update(chunk);
+    }
+  }
+  for (const [name, digest] of hashes) {
+    writeFileSync(file + '.' + name, digest.digest('hex') + '\n');
+  }
 }
-
-cd assets
-
-for FILE in *; do
-  if [[ -f "${FILE}" ]]; then
-    sum_file "${FILE}"
-  fi
-done
-
-cd ..
+NODE

@@ -89,21 +89,7 @@ export VSCODE_REMOTE_DEPENDENCIES_CONTAINER_NAME
 
 sed -i "/target/s/\"22.*\"/\"${NODE_VERSION}\"/" remote/.npmrc
 
-if [[ -d "../patches/linux/reh/" ]]; then
-  for file in "../patches/linux/reh/"*.patch; do
-    if [[ -f "${file}" ]]; then
-      apply_patch "${file}"
-    fi
-  done
-fi
 
-if [[ -d "../patches/linux/reh/${VSCODE_ARCH}/" ]]; then
-  for file in "../patches/linux/reh/${VSCODE_ARCH}/"*.patch; do
-    if [[ -f "${file}" ]]; then
-      apply_patch "${file}"
-    fi
-  done
-fi
 
 if [[ -n "${USE_GNUPP2A}" ]]; then
   INCLUDES=$(cat <<EOF
@@ -128,12 +114,12 @@ EOF
 fi
 
 for i in {1..5}; do # try 5 times
-  npm ci --prefix build && break
+  node --input-type=module -e "import { installDependencies } from './build/npm/pnpm.ts'; installDependencies('build');" && break
   if [[ $i == 5 ]]; then
-    echo "Npm install failed too many times" >&2
+    echo "pnpm install failed too many times" >&2
     exit 1
   fi
-  echo "Npm install failed $i, trying again..."
+  echo "pnpm install failed $i, trying again..."
 done
 
 if [[ -z "${VSCODE_SKIP_SETUPENV}" ]]; then
@@ -154,7 +140,6 @@ else
   export VSCODE_SYSROOT_DIR=".build"
 fi
 
-node build/npm/preinstall.ts
 
 echo "+ /usr/lib/node_modules/npm/node_modules/node-gyp/addon.gypi"
 cat /usr/lib/node_modules/npm/node_modules/node-gyp/addon.gypi || true
@@ -163,12 +148,12 @@ echo "+ ${HOME}/.gyp/include.gypi"
 cat "${HOME}/.gyp/include.gypi" || true
 
 for i in {1..5}; do # try 5 times
-  npm ci && break
+  pnpm run install-fast && break
   if [[ $i == 5 ]]; then
-    echo "Npm install failed too many times" >&2
+    echo "pnpm install failed too many times" >&2
     exit 1
   fi
-  echo "Npm install failed $i, trying again..."
+  echo "pnpm install failed $i, trying again..."
 
   # remove dependencies that fail during cleanup
   rm -rf node_modules/@vscode node_modules/node-pty
@@ -197,7 +182,7 @@ export VSCODE_NODE_GLIBC="-glibc-${GLIBC_VERSION}"
 
 if [[ "${SHOULD_BUILD_REH}" != "no" ]]; then
   echo "Building REH"
-  npm run gulp "vscode-reh-${VSCODE_PLATFORM}-${VSCODE_ARCH}-min"
+  pnpm run gulp "vscode-reh-${VSCODE_PLATFORM}-${VSCODE_ARCH}-min"
 
   EXPECTED_GLIBC_VERSION="${EXPECTED_GLIBC_VERSION}" EXPECTED_GLIBCXX_VERSION="${GLIBCXX_VERSION}" SEARCH_PATH="../vscode-reh-${VSCODE_PLATFORM}-${VSCODE_ARCH}" ./build/azure-pipelines/linux/verify-glibc-requirements.sh
 
@@ -219,7 +204,7 @@ fi
 
 if [[ "${SHOULD_BUILD_REH_WEB}" != "no" ]]; then
   echo "Building REH-web"
-  npm run gulp "vscode-reh-web-${VSCODE_PLATFORM}-${VSCODE_ARCH}-min"
+  pnpm run gulp "vscode-reh-web-${VSCODE_PLATFORM}-${VSCODE_ARCH}-min"
 
   EXPECTED_GLIBC_VERSION="${EXPECTED_GLIBC_VERSION}" EXPECTED_GLIBCXX_VERSION="${GLIBCXX_VERSION}" SEARCH_PATH="../vscode-reh-web-${VSCODE_PLATFORM}-${VSCODE_ARCH}" ./build/azure-pipelines/linux/verify-glibc-requirements.sh
 

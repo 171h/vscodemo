@@ -8,7 +8,7 @@ if [[ "${CI_BUILD}" == "no" ]]; then
 fi
 
 # include common functions
-. ./utils.sh
+. "$(dirname "${BASH_SOURCE[0]}")/../../utils.sh"
 
 mkdir -p assets
 
@@ -24,21 +24,16 @@ VSCODE_REMOTE_DEPENDENCIES_CONTAINER_NAME="vscodium/vscodium-linux-build-agent:a
 
 export VSCODE_HOST_MOUNT VSCODE_REMOTE_DEPENDENCIES_CONTAINER_NAME
 
-if [[ -d "../patches/alpine/reh/" ]]; then
-  for file in "../patches/alpine/reh/"*.patch; do
-    if [[ -f "${file}" ]]; then
-      apply_patch "${file}"
-    fi
-  done
-fi
+
+export SKIP_COPILOT=1
 
 for i in {1..5}; do # try 5 times
-  npm ci && break
+  pnpm run install-fast && break
   if [[ $i == 5 ]]; then
-    echo "Npm install failed too many times" >&2
+    echo "pnpm install failed too many times" >&2
     exit 1
   fi
-  echo "Npm install failed $i, trying again..."
+  echo "pnpm install failed $i, trying again..."
 done
 
 node build/azure-pipelines/distro/mixin-npm.ts
@@ -51,7 +46,7 @@ fi
 
 if [[ "${SHOULD_BUILD_REH}" != "no" ]]; then
   echo "Building REH"
-  npm run gulp "vscode-reh-${PA_NAME}-min"
+  pnpm run gulp "vscode-reh-${PA_NAME}-min"
 
   pushd "../vscode-reh-${PA_NAME}"
 
@@ -63,7 +58,7 @@ fi
 
 if [[ "${SHOULD_BUILD_REH_WEB}" != "no" ]]; then
   echo "Building REH-web"
-  npm run gulp "vscode-reh-web-${PA_NAME}-min"
+  pnpm run gulp "vscode-reh-web-${PA_NAME}-min"
 
   pushd "../vscode-reh-web-${PA_NAME}"
 
@@ -75,22 +70,4 @@ fi
 
 cd ..
 
-npm install -g checksum
-
-sum_file() {
-  if [[ -f "${1}" ]]; then
-    echo "Calculating checksum for ${1}"
-    checksum -a sha256 "${1}" > "${1}".sha256
-    checksum "${1}" > "${1}".sha1
-  fi
-}
-
-cd assets
-
-for FILE in *; do
-  if [[ -f "${FILE}" ]]; then
-    sum_file "${FILE}"
-  fi
-done
-
-cd ..
+bash "$(dirname "${BASH_SOURCE[0]}")/../../prepare_checksums.sh"

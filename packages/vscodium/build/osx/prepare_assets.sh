@@ -63,10 +63,10 @@ if [[ "${SHOULD_BUILD_ZIP}" != "no" ]]; then
   cd ..
 fi
 
-if [[ -n "${CERTIFICATE_OSX_P12_DATA}" && "${SHOULD_BUILD_DMG}" != "no" ]]; then
+if [[ "${SHOULD_BUILD_DMG}" != "no" && ( -n "${CERTIFICATE_OSX_P12_DATA}" || "${VSCODEMO_BUILD_UNSIGNED_DMG:-yes}" == "yes" ) ]]; then
   echo "Building and moving DMG"
   pushd "VSCode-darwin-${VSCODE_ARCH}"
-  npx create-dmg ./*.app .
+  pnpm dlx create-dmg@8.0.0 ./*.app . || [[ $? == 2 && -z "${CERTIFICATE_OSX_P12_DATA}" ]]
   mv ./*.dmg "../assets/${APP_NAME}.${VSCODE_ARCH}.${RELEASE_VERSION}.dmg"
   popd
 fi

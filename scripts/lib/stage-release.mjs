@@ -1,0 +1,48 @@
+// 将当前工作树的源码和发行工具复制到隔离目录，并写入本次产物的版本元数据。
+import { execFileSync } from 'node:child_process';
+import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import path from 'node:path';
+
+const root = path.resolve(import.meta.dirname, '../..');
+const stage = path.join(root, 'build-output', 'vscodium');
+const releaseMetadata = path.join(stage, '.vscodemo-build.json');
+const inputs = ['OS_NAME', 'VSCODE_ARCH', 'RELEASE_VERSION', 'BUILD_SOURCEVERSION',
+	'BUILD_SOURCEVERSION_DATE', 'MS_TAG', 'MS_COMMIT', 'APP_NAME', 'APP_DISPLAY_NAME',
+	'MSI_PRODUCT_UPGRADE_CODE', 'WINDOWS_PRODUCT_VERSION'];
+const metadata = Object.fromEntries(inputs.map(name => [name, process.env[name] ?? '']));
+const serialized = JSON.stringify(metadata, null, 2) + '\n';
+
+if (process.argv[2] === 'yes') {
+	if (!existsSync(releaseMetadata) || readFileSync(releaseMetadata, 'utf8') !== serialized) {
+		throw new Error('构建目录缺失或其版本、平台、提交与当前构建不符，请重新准备发行源码');
+	}
+	process.exit(0);
+}
+
+const packageJson = JSON.parse(readFileSync(path.join(root, 'packages/vscode/package.json'), 'utf8'));
+if (packageJson.version !== metadata.MS_TAG) {
+	throw new Error('VS Code 源码版本与 upstream.lock.json 不符');
+}
+
+const vcs = ['packages/vscode', 'packages/vscodium'];
+const files = execFileSync('git', ['ls-files', '-z', '--deduplicate', '--cached', '--others',
+	'--exclude-standard', '--', ...vcs], { cwd: root, encoding: 'utf8', maxBuffer: 16 * 1024 * 1024 });
+rmSync(stage, { recursive: true, force: true });
+for (const relativePath of files.split('\0').filter(Boolean)) {
+	const prefix = vcs.find(dir => relativePath.startsWith(dir + '/'));
+	if (!prefix) {
+		continue;
+	}
+	const source = path.join(root, relativePath);
+	if (!existsSync(source)) {
+		continue;
+	}
+	const destination = path.join(stage, prefix === vcs[0] ? 'vscode' : '', relativePath.slice(prefix.length + 1));
+	mkdirSync(path.dirname(destination), { recursive: true });
+	cpSync(source, destination, { verbatimSymlinks: true });
+}
+
+packageJson.version = metadata.RELEASE_VERSION;
+packageJson.author.name = metadata.APP_DISPLAY_NAME;
+writeFileSync(path.join(stage, 'vscode/package.json'), JSON.stringify(packageJson, null, 2) + '\n');
+writeFileSync(releaseMetadata, serialized);
