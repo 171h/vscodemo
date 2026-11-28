@@ -145,5 +145,5 @@ export const referenceGeneratedDepsByArch = {
 		'libxkbfile1 (>= 1:1.1.0)',
 		'libxrandr2',
 		'xdg-utils (>= 1.0.2)'
-	]
+	],
 };

@@ -10,7 +10,7 @@ const root = path.dirname(path.dirname(import.meta.dirname));
 
 export function getElectronVersion(rootDir: string = root): Record<string, string> {
 	const npmrc = fs.readFileSync(path.join(rootDir, '.npmrc'), 'utf8');
-	const electronVersion = /^target="(.*)"$/m.exec(npmrc)![1];
+	const electronVersion = process.env.VSCODE_ELECTRON_VERSION ?? /^target="(.*)"$/m.exec(npmrc)![1];
 	const msBuildId = /^ms_build_id="(.*)"$/m.exec(npmrc)![1];
 	return { electronVersion, msBuildId };
 }
