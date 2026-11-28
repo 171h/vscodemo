@@ -25,7 +25,7 @@ export const recommendedDeps = [
 export const referenceGeneratedDepsByArch = {
 	'amd64': [
 		'ca-certificates',
-		'libasound2 (>= 1.0.17)',
+		'libasound2t64 (>= 1.2.12) | libasound2 (>= 1.0.17) | liboss4-salsa-asound2',
 		'libatk-bridge2.0-0 (>= 2.5.3)',
 		'libatk1.0-0 (>= 2.11.90)',
 		'libatspi2.0-0 (>= 2.9.90)',
@@ -65,7 +65,7 @@ export const referenceGeneratedDepsByArch = {
 	],
 	'armhf': [
 		'ca-certificates',
-		'libasound2 (>= 1.0.17)',
+		'libasound2t64 (>= 1.2.12) | libasound2 (>= 1.0.17) | liboss4-salsa-asound2',
 		'libatk-bridge2.0-0 (>= 2.5.3)',
 		'libatk1.0-0 (>= 2.11.90)',
 		'libatspi2.0-0 (>= 2.9.90)',
@@ -108,7 +108,7 @@ export const referenceGeneratedDepsByArch = {
 	],
 	'arm64': [
 		'ca-certificates',
-		'libasound2 (>= 1.0.17)',
+		'libasound2t64 (>= 1.2.12) | libasound2 (>= 1.0.17) | liboss4-salsa-asound2',
 		'libatk-bridge2.0-0 (>= 2.5.3)',
 		'libatk1.0-0 (>= 2.11.90)',
 		'libatspi2.0-0 (>= 2.9.90)',
@@ -148,7 +148,7 @@ export const referenceGeneratedDepsByArch = {
 	],
 	'ppc64el': [
 		'ca-certificates',
-		'libasound2 (>= 1.0.17)',
+		'libasound2t64 (>= 1.2.12) | libasound2 (>= 1.0.17) | liboss4-salsa-asound2',
 		'libatk-bridge2.0-0 (>= 2.5.3)',
 		'libatk1.0-0 (>= 2.2.0)',
 		'libatspi2.0-0 (>= 2.9.90)',
@@ -188,7 +188,7 @@ export const referenceGeneratedDepsByArch = {
 	'riscv64': [
 		'ca-certificates',
 		'libatomic1',
-		'libasound2 (>= 1.0.17)',
+		'libasound2t64 (>= 1.2.12) | libasound2 (>= 1.0.17) | liboss4-salsa-asound2',
 		'libatk-bridge2.0-0 (>= 2.5.3)',
 		'libatk1.0-0 (>= 2.2.0)',
 		'libatspi2.0-0 (>= 2.9.90)',
@@ -228,7 +228,7 @@ export const referenceGeneratedDepsByArch = {
 	's390x': [
 		'ca-certificates',
 		'libatomic1',
-		'libasound2 (>= 1.0.17)',
+		'libasound2t64 (>= 1.2.12) | libasound2 (>= 1.0.17) | liboss4-salsa-asound2',
 		'libatk-bridge2.0-0 (>= 2.5.3)',
 		'libatk1.0-0 (>= 2.2.0)',
 		'libatspi2.0-0 (>= 2.9.90)',
