@@ -1,0 +1,595 @@
+/*---------------------------------------------------------------------------------------------
+ *  Copyright (c) Microsoft Corporation. All rights reserved.
+ *  Licensed under the MIT License. See License.txt in the project root for license information.
+ *--------------------------------------------------------------------------------------------*/
+
+import assert from 'assert';
+import { Action, IAction } from '../../../../../base/common/actions.js';
+import { Event } from '../../../../../base/common/event.js';
+import { DisposableStore, IDisposable } from '../../../../../base/common/lifecycle.js';
+import { URI } from '../../../../../base/common/uri.js';
+import { mainWindow } from '../../../../../base/browser/window.js';
+import { ensureNoDisposablesAreLeakedInTestSuite } from '../../../../../base/test/common/utils.js';
+import { IMenuService } from '../../../../../platform/actions/common/actions.js';
+import { ICommandService } from '../../../../../platform/commands/common/commands.js';
+import { ContextKeyService } from '../../../../../platform/contextkey/browser/contextKeyService.js';
+import { IContextMenuService, IContextViewDelegate, IContextViewService } from '../../../../../platform/contextview/browser/contextView.js';
+import { INotificationService } from '../../../../../platform/notification/common/notification.js';
+import { TestConfigurationService } from '../../../../../platform/configuration/test/common/testConfigurationService.js';
+import { ColorScheme } from '../../../../../platform/theme/common/theme.js';
+import { TestColorTheme, TestThemeService } from '../../../../../platform/theme/test/common/testThemeService.js';
+import { TestStorageService } from '../../../common/workbenchTestServices.js';
+import { TestLayoutService } from '../../workbenchTestServices.js';
+import { IRegisteredRibbonTab, isReservedRibbonTabId, RibbonBuiltinTabId, ribbonRegistry } from '../../../../browser/parts/ribbon/ribbonExtensionPoint.js';
+import { RibbonPart } from '../../../../browser/parts/ribbon/ribbonPart.js';
+
+suite('RibbonPart', () => {
+	const disposables = new DisposableStore();
+	let fixture: HTMLElement;
+
+	setup(() => {
+		fixture = mainWindow.document.createElement('div');
+		mainWindow.document.body.appendChild(fixture);
+		ribbonRegistry.setTabs([]);
+	});
+
+	teardown(() => {
+		disposables.clear();
+		ribbonRegistry.setTabs([]);
+		fixture.remove();
+	});
+
+	function contribution(overrides: Partial<IRegisteredRibbonTab> = {}): IRegisteredRibbonTab {
+		return {
+			id: 'test.ribbon.tab',
+			title: 'Test',
+			default: true,
+			groups: [{
+				id: 'test',
+				title: 'Test',
+				items: [{
+					command: 'test.ribbon.command',
+					title: 'Test command',
+					icon: '$(add)',
+				}],
+			}],
+			extensionId: 'test.ribbon',
+			extensionLocation: URI.file('/test-extension'),
+			...overrides,
+		};
+	}
+
+	function createPart(themeService = new TestThemeService(), contextKeyService = disposables.add(new ContextKeyService(new TestConfigurationService())), menuActions: readonly IAction[] = [], contextViewService = {} as IContextViewService, menuGroups?: readonly (readonly [string, readonly IAction[]])[], commandService = {} as ICommandService): RibbonPart {
+		const menuService = {
+			createMenu: () => ({
+				onDidChange: Event.None,
+				getActions: () => menuGroups ?? (menuActions.length > 0 ? [['navigation', menuActions]] : []),
+				dispose: () => { },
+			}),
+		} as unknown as IMenuService;
+		const part = disposables.add(new RibbonPart(
+			themeService,
+			disposables.add(new TestStorageService()),
+			new TestLayoutService(),
+			contextKeyService,
+			menuService,
+			commandService,
+			{} as IContextMenuService,
+			contextViewService,
+			{} as INotificationService,
+		));
+		part.create(fixture);
+		return part;
+	}
+
+	function tab(id: string): HTMLButtonElement | undefined {
+		return Array.from(fixture.getElementsByClassName('ribbon-tab')).find(element => (element as HTMLButtonElement).dataset.tabId === id) as HTMLButtonElement | undefined;
+	}
+
+	function fileIcon(): HTMLElement {
+		return fixture.getElementsByClassName('ribbon-file-icon').item(0) as HTMLElement;
+	}
+
+	test('keeps keyboard focus while selecting tabs and supports double click collapse', () => {
+		const part = createPart();
+		const fileTab = tab(RibbonBuiltinTabId.File)!;
+		const viewTab = tab(RibbonBuiltinTabId.View)!;
+		fileTab.focus();
+
+		fileTab.dispatchEvent(new mainWindow.KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
+
+		assert.strictEqual(mainWindow.document.activeElement, viewTab);
+		assert.strictEqual(viewTab.getAttribute('aria-selected'), 'true');
+		assert.strictEqual(viewTab.isConnected, true);
+
+		viewTab.dispatchEvent(new mainWindow.MouseEvent('dblclick', { bubbles: true }));
+		assert.strictEqual(part.minimumHeight, 32);
+	});
+
+	test('renders fallback icons and removes menubar mnemonics from built-in actions', () => {
+		createPart(undefined, undefined, [
+			disposables.add(new Action('workbench.action.files.newUntitledFile', '&&New File...', 'unavailable-action-icon')),
+			disposables.add(new Action('test.builtin.unmapped', 'Unmapped')),
+			disposables.add(new Action('workbench.action.openSettings', 'Settings')),
+		]);
+
+		const [button, unmappedButton, settingsButton] = fixture.querySelectorAll<HTMLButtonElement>('.ribbon-item');
+		assert.strictEqual(button.getAttribute('aria-label'), 'New File...');
+		assert.strictEqual(button.querySelector('.ribbon-item-label')?.textContent, 'New File...');
+		assert.strictEqual(button.querySelector('.ribbon-item-icon')?.classList.contains('codicon-new-file'), true);
+		assert.strictEqual(button.querySelector('.ribbon-item-icon')?.classList.contains('unavailable-action-icon'), false);
+		assert.strictEqual(unmappedButton.querySelector('.ribbon-item-icon')?.classList.contains('codicon-file'), true);
+		assert.strictEqual(settingsButton.querySelector('.ribbon-item-icon')?.classList.contains('codicon-settings-gear'), true);
+	});
+
+	test('automatically lays out built-in buttons in one, two, or three rows', () => {
+		const actions = [
+			disposables.add(new Action('test.builtin.first', 'First')),
+			disposables.add(new Action('test.builtin.second', 'Second')),
+			disposables.add(new Action('test.builtin.third', 'Third')),
+			disposables.add(new Action('test.builtin.fourth', 'Fourth')),
+			disposables.add(new Action('test.builtin.fifth', 'Fifth')),
+			disposables.add(new Action('test.builtin.sixth', 'Sixth')),
+		];
+		createPart(undefined, undefined, [], undefined, [
+			['1_full', [actions[0]]],
+			['2_half', [actions[1], actions[2]]],
+			['3_third', [actions[3], actions[4], actions[5]]],
+		]);
+
+		const classes = (groupId: string) => Array.from(
+			fixture.querySelectorAll<HTMLButtonElement>(`.ribbon-group[data-group-id="${groupId}"] .ribbon-item`),
+			button => button.className,
+		);
+		assert.deepStrictEqual(classes('1_full'), ['ribbon-item ribbon-item-full ribbon-item-vertical']);
+		assert.strictEqual(classes('2_half').every(value => value === 'ribbon-item ribbon-item-half ribbon-item-horizontal'), true);
+		assert.strictEqual(classes('3_third').every(value => value === 'ribbon-item ribbon-item-third ribbon-item-horizontal'), true);
+	});
+
+	test('uses menubar separator groups and renders a localized title for each group', () => {
+		const newAction = disposables.add(new Action('workbench.action.files.newUntitledFile', 'New File...'));
+		const saveAction = disposables.add(new Action('workbench.action.files.save', 'Save'));
+		createPart(undefined, undefined, [], undefined, [
+			['1_new', [newAction]],
+			['4_save', [saveAction]],
+		]);
+
+		const groups = fixture.querySelectorAll<HTMLElement>('.ribbon-group');
+		assert.strictEqual(groups.length, 2);
+		assert.strictEqual(groups[0].dataset.groupId, '1_new');
+		assert.strictEqual(groups[0].querySelector('.ribbon-group-title')?.textContent, 'New');
+		assert.strictEqual(groups[0].querySelector('.ribbon-item-label')?.textContent, 'New File...');
+		assert.strictEqual(groups[1].dataset.groupId, '4_save');
+		assert.strictEqual(groups[1].querySelector('.ribbon-group-title')?.textContent, 'Save');
+		assert.strictEqual(groups[1].querySelector('.ribbon-item-label')?.textContent, 'Save');
+	});
+
+	test('renders every visible contributed group', () => {
+		ribbonRegistry.setTabs([contribution({
+			groups: [
+				{
+					id: 'first',
+					title: 'First',
+					items: [{ command: 'test.ribbon.first', title: 'First command', icon: '$(add)' }],
+				},
+				{
+					id: 'second',
+					title: 'Second',
+					items: [{ command: 'test.ribbon.second', title: 'Second command', icon: '$(remove)' }],
+				},
+			],
+		})]);
+		createPart();
+
+		assert.deepStrictEqual(
+			Array.from(fixture.querySelectorAll('.ribbon-group-title'), element => element.textContent),
+			['First', 'Second'],
+		);
+		const dropdown = fixture.querySelector<HTMLButtonElement>('.ribbon-group-dropdown')!;
+		assert.strictEqual(dropdown.children[0].classList.contains('ribbon-group-dropdown-icon'), true);
+		assert.strictEqual(dropdown.children[0].classList.contains('codicon-add'), true);
+		assert.strictEqual(dropdown.children[1].classList.contains('ribbon-group-dropdown-label'), true);
+		assert.strictEqual(dropdown.children[2].classList.contains('ribbon-group-dropdown-chevron'), true);
+		assert.strictEqual(dropdown.children[2].classList.contains('codicon-chevron-down'), true);
+	});
+
+	test('renders full, half, and third-height contributed button layouts', () => {
+		ribbonRegistry.setTabs([contribution({
+			groups: [
+				{
+					id: 'sizes',
+					title: 'Sizes',
+					items: [
+						{ command: 'test.ribbon.full', title: 'Full', icon: '$(add)', style: 'icon' },
+						{ command: 'test.ribbon.halfIcon', title: 'Half icon', icon: '$(add)', size: 'half', style: 'icon' },
+						{ command: 'test.ribbon.halfLabel', title: 'Half label', icon: '$(add)', size: 'half' },
+						{ command: 'test.ribbon.thirdIcon', title: 'Third icon', icon: '$(add)', size: 'third', style: 'icon' },
+						{ command: 'test.ribbon.thirdLabel', title: 'Third label', icon: '$(add)', size: 'third', style: 'iconAndLabel' },
+					],
+				},
+			],
+		})]);
+		createPart();
+
+		const buttons = new Map(Array.from(
+			fixture.querySelectorAll<HTMLButtonElement>('.ribbon-item'),
+			button => [button.getAttribute('aria-label'), button] as const,
+		));
+
+		assert.strictEqual(buttons.get('Full')?.className, 'ribbon-item ribbon-item-full ribbon-item-vertical');
+		assert.strictEqual(buttons.get('Half icon')?.className, 'ribbon-item ribbon-item-half ribbon-item-icon-only');
+		assert.strictEqual(buttons.get('Half icon')?.title, 'Half icon');
+		assert.strictEqual(buttons.get('Half label')?.className, 'ribbon-item ribbon-item-half ribbon-item-horizontal');
+		assert.strictEqual(buttons.get('Third icon')?.className, 'ribbon-item ribbon-item-third ribbon-item-icon-only');
+		assert.strictEqual(buttons.get('Third label')?.className, 'ribbon-item ribbon-item-third ribbon-item-horizontal');
+	});
+
+	test('renders split and menu-only dropdowns and keeps their click targets separate', () => {
+		const popup = mainWindow.document.createElement('div');
+		fixture.append(popup);
+		let renderDisposable: IDisposable | undefined;
+		const contextViewService = {
+			showContextView: (delegate: IContextViewDelegate) => {
+				renderDisposable?.dispose();
+				popup.replaceChildren();
+				renderDisposable = delegate.render(popup);
+				delegate.focus?.();
+				return { close: () => renderDisposable?.dispose() };
+			},
+			hideContextView: () => renderDisposable?.dispose(),
+		} as unknown as IContextViewService;
+		const executed: string[] = [];
+		const commandService = {
+			executeCommand: async (command: string) => { executed.push(command); },
+		} as unknown as ICommandService;
+		ribbonRegistry.setTabs([contribution({
+			groups: [{
+				id: 'dropdowns',
+				title: 'Dropdowns',
+				items: [
+					{
+						type: 'splitButton',
+						command: 'test.ribbon.run',
+						title: 'Run',
+						icon: '$(play)',
+						menu: { items: [{ command: 'test.ribbon.option', title: 'Option', icon: '$(list-selection)' }] },
+					},
+					{
+						type: 'dropdown',
+						title: 'More',
+						icon: '$(tools)',
+						menu: { custom: { html: '<strong id="custom">Custom</strong>', css: '#custom { color: red }' } },
+					},
+				],
+			}],
+		})]);
+		createPart(undefined, undefined, [], contextViewService, undefined, commandService);
+
+		const split = fixture.querySelector<HTMLElement>('.ribbon-dropdown-item:not(.ribbon-dropdown-single)')!;
+		const primary = split.querySelector<HTMLButtonElement>('.ribbon-dropdown-primary')!;
+		const trigger = split.querySelector<HTMLButtonElement>('.ribbon-dropdown-trigger')!;
+		primary.click();
+		assert.deepStrictEqual(executed, ['test.ribbon.run']);
+		assert.strictEqual(popup.childElementCount, 0);
+
+		trigger.click();
+		assert.strictEqual(popup.querySelector('.ribbon-item')?.getAttribute('aria-label'), 'Option');
+
+		fixture.querySelector<HTMLButtonElement>('.ribbon-dropdown-single')!.click();
+		const frame = popup.querySelector<HTMLIFrameElement>('.ribbon-custom-content')!;
+		assert.strictEqual(frame.getAttribute('sandbox'), '');
+		assert.match(frame.srcdoc, /script-src 'none'/);
+		assert.doesNotMatch(frame.srcdoc, /<script/i);
+		assert.match(frame.srcdoc, /id="custom"/);
+	});
+
+	test('navigates nested dropdowns inside one context view and closes after running a command', () => {
+		const popup = mainWindow.document.createElement('div');
+		fixture.append(popup);
+		let renderDisposable: IDisposable | undefined;
+		let showCalls = 0;
+		let hideCalls = 0;
+		const contextViewService = {
+			showContextView: (delegate: IContextViewDelegate) => {
+				showCalls++;
+				renderDisposable?.dispose();
+				popup.replaceChildren();
+				renderDisposable = delegate.render(popup);
+				delegate.focus?.();
+				return { close: () => renderDisposable?.dispose() };
+			},
+			hideContextView: () => {
+				hideCalls++;
+				renderDisposable?.dispose();
+			},
+		} as unknown as IContextViewService;
+		const executed: string[] = [];
+		const commandService = {
+			executeCommand: async (command: string) => { executed.push(command); },
+		} as unknown as ICommandService;
+		ribbonRegistry.setTabs([contribution({
+			groups: [{
+				id: 'nested',
+				title: 'Nested',
+				items: [{
+					type: 'dropdown',
+					title: 'Outer',
+					icon: '$(list-tree)',
+					menu: {
+						items: [{
+							type: 'dropdown',
+							title: 'More',
+							icon: '$(chevron-right)',
+							menu: {
+								items: [{ command: 'test.ribbon.safe', title: 'Safe', icon: '$(shield)' }],
+							},
+						}],
+					},
+				}],
+			}],
+		})]);
+		createPart(undefined, undefined, [], contextViewService, undefined, commandService);
+
+		fixture.querySelector<HTMLButtonElement>('.ribbon-dropdown-single')!.click();
+		assert.strictEqual(showCalls, 1);
+		popup.querySelector<HTMLButtonElement>('.ribbon-dropdown-single')!.click();
+		assert.strictEqual(showCalls, 1);
+		assert.strictEqual(popup.querySelector('.ribbon-menu-back')?.textContent, 'Back');
+		assert.strictEqual(popup.querySelector('.ribbon-item')?.getAttribute('aria-label'), 'Safe');
+
+		popup.querySelector<HTMLButtonElement>('.ribbon-menu-back')!.click();
+		assert.strictEqual(popup.querySelector('.ribbon-dropdown-single')?.getAttribute('aria-label'), 'Open More menu');
+		assert.strictEqual(popup.querySelector('[aria-label="Safe"]'), null);
+
+		popup.querySelector<HTMLButtonElement>('.ribbon-dropdown-single')!.click();
+		popup.querySelector<HTMLButtonElement>('.ribbon-item')!.click();
+		assert.deepStrictEqual(executed, ['test.ribbon.safe']);
+		assert.strictEqual(hideCalls, 1);
+	});
+
+	test('merges related commands into a responsive menu before folding the group', () => {
+		const responsiveMenu = { id: 'editing', title: 'Editing', icon: '$(edit)' };
+		ribbonRegistry.setTabs([contribution({
+			groups: [{
+				id: 'responsive-menu',
+				title: 'Responsive menu',
+				items: [
+					{ command: 'test.ribbon.cut', title: 'Cut', icon: '$(cut)', responsiveMenu },
+					{ command: 'test.ribbon.copy', title: 'Copy', icon: '$(copy)', responsiveMenu },
+				],
+			}],
+		})]);
+		createPart();
+
+		const viewport = fixture.querySelector<HTMLElement>('.ribbon-scroll-viewport')!;
+		const groups = fixture.querySelector<HTMLElement>('.ribbon-groups')!;
+		const menu = fixture.querySelector<HTMLElement>('.ribbon-responsive-menu')!;
+		const sources = fixture.querySelectorAll<HTMLElement>('[data-responsive-menu-source]');
+		Object.defineProperty(viewport, 'clientWidth', { configurable: true, value: 160 });
+		Object.defineProperty(groups, 'scrollWidth', {
+			configurable: true,
+			get: () => menu.hidden ? 260 : 140,
+		});
+		mainWindow.dispatchEvent(new mainWindow.Event('resize'));
+
+		assert.strictEqual(menu.hidden, false);
+		assert.strictEqual(Array.from(sources).every(source => source.hidden), true);
+		assert.strictEqual(groups.querySelectorAll('.ribbon-group.folded').length, 0);
+	});
+
+	test('applies declared responsive layouts before folding a group', () => {
+		ribbonRegistry.setTabs([contribution({
+			groups: [{
+				id: 'responsive',
+				title: 'Responsive',
+				items: [{
+					command: 'test.ribbon.save',
+					title: 'Save',
+					icon: '$(save)',
+					responsive: [
+						{ size: 'half' },
+						{ size: 'third' },
+						{ size: 'third', style: 'icon' },
+					],
+				}],
+			}],
+		})]);
+		createPart();
+
+		const viewport = fixture.querySelector<HTMLElement>('.ribbon-scroll-viewport')!;
+		const groups = fixture.querySelector<HTMLElement>('.ribbon-groups')!;
+		const button = fixture.querySelector<HTMLButtonElement>('.ribbon-item[aria-label="Save"]')!;
+		Object.defineProperty(viewport, 'clientWidth', { configurable: true, value: 160 });
+		Object.defineProperty(groups, 'scrollWidth', {
+			configurable: true,
+			get: () => button.classList.contains('ribbon-item-icon-only') ? 140 : 240,
+		});
+		mainWindow.dispatchEvent(new mainWindow.Event('resize'));
+
+		assert.strictEqual(button.className, 'ribbon-item ribbon-item-third ribbon-item-icon-only');
+		assert.strictEqual(groups.querySelectorAll('.ribbon-group.folded').length, 0);
+	});
+
+	test('folds all groups before showing boundary-aware scroll buttons', () => {
+		const actions = [
+			disposables.add(new Action('test.first', 'First')),
+			disposables.add(new Action('test.second', 'Second')),
+			disposables.add(new Action('test.third', 'Third')),
+		];
+		createPart(undefined, undefined, [], undefined, [
+			['1_first', [actions[0]]],
+			['2_second', [actions[1]]],
+			['3_third', [actions[2]]],
+		]);
+
+		const viewport = fixture.querySelector<HTMLElement>('.ribbon-scroll-viewport')!;
+		const groups = fixture.querySelector<HTMLElement>('.ribbon-groups')!;
+		Object.defineProperty(viewport, 'clientWidth', { configurable: true, value: 160 });
+		Object.defineProperty(groups, 'scrollWidth', { configurable: true, get: () => 300 - groups.querySelectorAll('.ribbon-group.folded').length * 50 });
+		mainWindow.dispatchEvent(new mainWindow.Event('resize'));
+
+		assert.strictEqual(groups.querySelectorAll('.ribbon-group.folded').length, 3);
+		const foldedButtons = groups.querySelectorAll<HTMLButtonElement>('.ribbon-group-dropdown');
+		assert.strictEqual(Array.from(foldedButtons).every(button => button.children[0].classList.contains('codicon-file')), true);
+		assert.strictEqual(Array.from(foldedButtons).every(button => button.children[1].classList.contains('ribbon-group-dropdown-label')), true);
+		assert.strictEqual(Array.from(foldedButtons).every(button => button.children[2].classList.contains('ribbon-group-dropdown-chevron')), true);
+		const left = fixture.querySelector<HTMLButtonElement>('.ribbon-scroll-button.left')!;
+		const right = fixture.querySelector<HTMLButtonElement>('.ribbon-scroll-button.right')!;
+		assert.strictEqual(left.hidden, true);
+		assert.strictEqual(right.hidden, true);
+
+		Object.defineProperty(groups, 'scrollWidth', { configurable: true, get: () => 400 - groups.querySelectorAll('.ribbon-group.folded').length * 50 });
+		let scrollOffset = 0;
+		Object.defineProperty(viewport, 'scrollLeft', {
+			configurable: true,
+			get: () => scrollOffset,
+			set: (value: number) => {
+				scrollOffset = Math.max(0, Math.min(value, groups.scrollWidth - viewport.clientWidth));
+			},
+		});
+		mainWindow.dispatchEvent(new mainWindow.Event('resize'));
+		assert.strictEqual(groups.querySelectorAll('.ribbon-group.folded').length, 3);
+		assert.strictEqual(left.hidden, true);
+		assert.strictEqual(right.hidden, false);
+
+		right.click();
+		assert.strictEqual(left.hidden, false);
+		assert.strictEqual(right.hidden, true);
+	});
+
+	test('folded group dropdown reuses the original ribbon-items DOM', () => {
+		/*
+		 * 折叠分组下拉应直接复用该分组在 ribbon 主区域里已经渲染好的
+		 * .ribbon-items 节点（横向 6 行网格、full/half/third 三种尺寸），而不是
+		 * 走竖排菜单或原生右键菜单。这里用一个能 capture delegate 的
+		 * IContextViewService stub 模拟弹层容器（overlayElement），断言：
+		 * 1) 点击折叠下拉后 .ribbon-items 被挪到弹层容器里；
+		 * 2) 原分组位置留下 <template class="ribbon-items-placeholder"> 占位；
+		 * 3) 关闭后 .ribbon-items 还回原分组、占位移除。
+		 */
+		const actions = [
+			disposables.add(new Action('test.first', 'First')),
+			disposables.add(new Action('test.second', 'Second')),
+		];
+		let delegate: IContextViewDelegate | undefined;
+		let renderDisposable: IDisposable | undefined;
+		const overlayElement = mainWindow.document.createElement('div');
+		fixture.append(overlayElement);
+		const contextViewService = {
+			showContextView: (newDelegate: IContextViewDelegate) => {
+				delegate = newDelegate;
+				renderDisposable = newDelegate.render(overlayElement);
+				newDelegate.focus?.();
+				return { close: () => renderDisposable?.dispose() };
+			},
+			hideContextView: () => {
+				renderDisposable?.dispose();
+				delegate?.onHide?.();
+				delegate = undefined;
+			},
+		} as unknown as IContextViewService;
+		createPart(undefined, undefined, actions, contextViewService);
+
+		const viewport = fixture.querySelector<HTMLElement>('.ribbon-scroll-viewport')!;
+		const groups = fixture.querySelector<HTMLElement>('.ribbon-groups')!;
+		Object.defineProperty(viewport, 'clientWidth', { configurable: true, value: 160 });
+		Object.defineProperty(groups, 'scrollWidth', { configurable: true, get: () => 300 - groups.querySelectorAll('.ribbon-group.folded').length * 50 });
+		mainWindow.dispatchEvent(new mainWindow.Event('resize'));
+		assert.strictEqual(groups.querySelectorAll('.ribbon-group.folded').length, 1);
+
+		const group = groups.querySelector<HTMLElement>('.ribbon-group.folded')!;
+		const items = group.querySelector<HTMLElement>(':scope > .ribbon-items')!;
+		const originalItemCount = items.querySelectorAll('.ribbon-item').length;
+		const dropdownButton = group.querySelector<HTMLButtonElement>('.ribbon-group-dropdown')!;
+
+		dropdownButton.click();
+		assert.strictEqual(overlayElement.classList.contains('ribbon-folded-dropdown'), true, 'folded dropdown container should be rendered');
+		assert.strictEqual(overlayElement.contains(items), true, '.ribbon-items should be borrowed into the dropdown container');
+		assert.strictEqual(group.querySelector('template.ribbon-items-placeholder') instanceof mainWindow.HTMLTemplateElement, true, 'placeholder should remain in original group while dropdown is open');
+		assert.strictEqual(overlayElement.querySelectorAll('.ribbon-item').length, originalItemCount, 'borrowed items should keep the same button count');
+
+		(contextViewService as unknown as { hideContextView: () => void }).hideContextView();
+		assert.strictEqual(group.contains(items), true, '.ribbon-items should be returned to the original group after close');
+		assert.strictEqual(group.querySelector('template.ribbon-items-placeholder'), null, 'placeholder should be removed after close');
+	});
+
+	test('closes every built-in collapsed overlay on activity bar mousedown before its click handler runs', () => {
+		let delegate: IContextViewDelegate | undefined;
+		let renderDisposable: IDisposable | undefined;
+		let hidden = false;
+		const overlayElement = mainWindow.document.createElement('div');
+		const activityBarElement = mainWindow.document.createElement('div');
+		fixture.append(overlayElement, activityBarElement);
+		const contextViewService = {
+			showContextView: (newDelegate: IContextViewDelegate) => {
+				delegate = newDelegate;
+				renderDisposable = newDelegate.render(overlayElement);
+				newDelegate.focus?.();
+				return { close: () => renderDisposable?.dispose() };
+			},
+			hideContextView: () => {
+				hidden = true;
+				renderDisposable?.dispose();
+				delegate?.onHide?.();
+			},
+		} as unknown as IContextViewService;
+		createPart(undefined, undefined, [disposables.add(new Action('workbench.action.files.newUntitledFile', 'New File...'))], contextViewService);
+		const fileTab = tab(RibbonBuiltinTabId.File)!;
+		fileTab.dispatchEvent(new mainWindow.MouseEvent('dblclick', { bubbles: true }));
+
+		for (const tabId of [RibbonBuiltinTabId.File, RibbonBuiltinTabId.View, RibbonBuiltinTabId.Help]) {
+			hidden = false;
+			tab(tabId)!.dispatchEvent(new mainWindow.MouseEvent('click', { bubbles: true }));
+
+			const overlayButton = overlayElement.querySelector<HTMLButtonElement>('.ribbon-item')!;
+			assert.strictEqual(mainWindow.document.activeElement, overlayButton);
+			activityBarElement.dispatchEvent(new mainWindow.MouseEvent('mousedown', { bubbles: true }));
+
+			assert.strictEqual(hidden, true, `expected ${tabId} overlay to close`);
+		}
+	});
+
+	test('ignores unrelated context changes and refreshes affected contributions', () => {
+		const contextKeyService = disposables.add(new ContextKeyService(new TestConfigurationService()));
+		const visible = contextKeyService.createKey<boolean>('ribbon.testVisible', true);
+		const unrelated = contextKeyService.createKey<boolean>('ribbon.unrelated', false);
+		ribbonRegistry.setTabs([contribution({ when: 'ribbon.testVisible' })]);
+		createPart(undefined, contextKeyService);
+
+		const originalFileTab = tab(RibbonBuiltinTabId.File)!;
+		unrelated.set(true);
+		assert.strictEqual(tab(RibbonBuiltinTabId.File), originalFileTab);
+
+		visible.set(false);
+		assert.strictEqual(tab('test.ribbon.tab'), undefined);
+	});
+
+	test('updates light and dark icon paths when the color theme changes', () => {
+		const themeService = new TestThemeService(new TestColorTheme({}, ColorScheme.DARK));
+		ribbonRegistry.setTabs([contribution({
+			groups: [{
+				id: 'test',
+				title: 'Test',
+				items: [{
+					command: 'test.ribbon.command',
+					title: 'Test command',
+					icon: { light: 'light.svg', dark: 'dark.svg' },
+				}],
+			}],
+		})]);
+		createPart(themeService);
+
+		assert.match(fileIcon().style.backgroundImage, /dark\.svg/);
+		themeService.setTheme(new TestColorTheme({}, ColorScheme.LIGHT));
+		assert.match(fileIcon().style.backgroundImage, /light\.svg/);
+	});
+
+	test('reserves built-in tab identifiers', () => {
+		assert.strictEqual(isReservedRibbonTabId(RibbonBuiltinTabId.File), true);
+		assert.strictEqual(isReservedRibbonTabId(RibbonBuiltinTabId.View), true);
+		assert.strictEqual(isReservedRibbonTabId(RibbonBuiltinTabId.Help), true);
+		assert.strictEqual(isReservedRibbonTabId('test.ribbon.tab'), false);
+	});
+
+	ensureNoDisposablesAreLeakedInTestSuite();
+});

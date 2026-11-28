@@ -306,7 +306,7 @@ abstract class BaseFocusAction extends Action2 {
 		} else {
 			switch (part) {
 				case Parts.EDITOR_PART:
-					neighbour = next ? Parts.PANEL_PART : Parts.SIDEBAR_PART;
+					neighbour = next ? Parts.PANEL_PART : Parts.RIBBON_PART;
 					break;
 				case Parts.PANEL_PART:
 					neighbour = next ? Parts.AUXILIARYBAR_PART : Parts.EDITOR_PART;
@@ -321,7 +321,10 @@ abstract class BaseFocusAction extends Action2 {
 					neighbour = next ? Parts.SIDEBAR_PART : Parts.STATUSBAR_PART;
 					break;
 				case Parts.SIDEBAR_PART:
-					neighbour = next ? Parts.EDITOR_PART : Parts.ACTIVITYBAR_PART;
+					neighbour = next ? Parts.RIBBON_PART : Parts.ACTIVITYBAR_PART;
+					break;
+				case Parts.RIBBON_PART:
+					neighbour = next ? Parts.EDITOR_PART : Parts.SIDEBAR_PART;
 					break;
 				default:
 					neighbour = Parts.EDITOR_PART;
@@ -349,6 +352,8 @@ abstract class BaseFocusAction extends Action2 {
 			currentlyFocusedPart = Parts.AUXILIARYBAR_PART;
 		} else if (layoutService.hasFocus(Parts.PANEL_PART)) {
 			currentlyFocusedPart = Parts.PANEL_PART;
+		} else if (layoutService.hasFocus(Parts.RIBBON_PART)) {
+			currentlyFocusedPart = Parts.RIBBON_PART;
 		}
 
 		layoutService.focusPart(currentlyFocusedPart ? this.findVisibleNeighbour(layoutService, currentlyFocusedPart, next) : Parts.EDITOR_PART, getActiveWindow());

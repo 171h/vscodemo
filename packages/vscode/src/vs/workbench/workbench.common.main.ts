@@ -50,6 +50,8 @@ import './browser/parts/editor/diffEditor.workbench.contribution.js';
 import './browser/parts/editor/editorParts.js';
 import './browser/parts/paneCompositePartService.js';
 import './browser/parts/banner/bannerPart.js';
+import './browser/parts/ribbon/ribbonExtensionPoint.js';
+import './browser/parts/ribbon/ribbonPart.js';
 import './browser/parts/statusbar/statusbarPart.js';
 import './browser/parts/titlebar/menubar.contribution.js';
 

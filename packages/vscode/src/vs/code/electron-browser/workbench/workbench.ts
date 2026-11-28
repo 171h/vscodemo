@@ -96,7 +96,8 @@ import { getPartsSplashColors, getPartsSplashLayoutMetrics } from './partsSplash
 			const { layoutInfo, colorInfo } = data;
 			const modernUI = layoutInfo.modernUI === true;
 			const { floatingMargin, floatingOuterMargin, floatingBorderWidth, floatingBorderRadius } = getPartsSplashLayoutMetrics(layoutInfo);
-			const contentTop = layoutInfo.titleBarHeight;
+			const ribbonHeight = layoutInfo.ribbonHeight ?? 0;
+			const contentTop = layoutInfo.titleBarHeight + ribbonHeight;
 			const contentBottom = layoutInfo.statusBarHeight;
 
 			const splash = document.createElement('div');
@@ -271,6 +272,18 @@ import { getPartsSplashColors, getPartsSplashLayoutMetrics } from './partsSplash
 					titleBorder.style.borderBottom = `1px solid ${colorInfo.titleBarBorder}`;
 					titleDiv.appendChild(titleBorder);
 				}
+			}
+
+			// part: ribbon
+			if (ribbonHeight > 0) {
+				const ribbonDiv = document.createElement('div');
+				ribbonDiv.style.position = 'absolute';
+				ribbonDiv.style.width = '100%';
+				ribbonDiv.style.height = `${ribbonHeight}px`;
+				ribbonDiv.style.left = '0';
+				ribbonDiv.style.top = `${layoutInfo.titleBarHeight}px`;
+				ribbonDiv.style.backgroundColor = `${colorInfo.editorBackground}`;
+				splash.appendChild(ribbonDiv);
 			}
 
 			// part: activity bar
