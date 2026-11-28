@@ -3,6 +3,7 @@
  *  Licensed under the MIT License. See License.txt in the project root for license information.
  *--------------------------------------------------------------------------------------------*/
 
+import * as path from '../../../base/common/path.js';
 import { UpdateType } from '../common/update.js';
 
 export function isInnoSetupInstall(target: string | undefined): boolean {
@@ -10,5 +11,11 @@ export function isInnoSetupInstall(target: string | undefined): boolean {
 }
 
 export function getWin32UpdateType(target: string | undefined): UpdateType {
-	return isInnoSetupInstall(target) ? UpdateType.Setup : UpdateType.Archive;
+	if (isInnoSetupInstall(target)) {
+		return UpdateType.Setup;
+	} else if (path.basename(path.normalize(path.join(process.execPath, '..', '..'))) === 'Program Files') {
+		return UpdateType.WindowsInstaller;
+	} else {
+		return UpdateType.Archive;
+	}
 }
