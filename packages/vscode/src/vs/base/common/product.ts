@@ -152,6 +152,8 @@ export interface IProductConfiguration {
 		readonly nlsBaseUrl: string;
 		readonly accessSKUs?: string[];
 		readonly accessScopes?: string[];
+		readonly itemUrl?: string;
+		readonly latestUrlTemplate?: string;
 	};
 
 	readonly agentSdks?: { readonly [packageId: string]: IAgentSdkProductConfig };
