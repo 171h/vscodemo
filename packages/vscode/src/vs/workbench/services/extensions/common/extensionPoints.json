@@ -43,6 +43,7 @@
 	"remoteCodingAgents",
 	"remoteHelp",
 	"resourceLabelFormatters",
+	"ribbon",
 	"semanticTokenModifiers",
 	"semanticTokenScopes",
 	"semanticTokenTypes",
