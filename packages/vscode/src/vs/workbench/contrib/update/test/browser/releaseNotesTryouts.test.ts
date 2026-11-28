@@ -157,7 +157,7 @@ suite('Release notes Try This', () => {
 		}, {
 			label,
 			href: sampleUri.toString(),
-			ariaLabel: `${label} Local Example A local description. Opens in the Agents window. Chat examples are prepared for review and are not sent automatically.`,
+			ariaLabel: `${label} Local Example A local description. Chat examples are prepared for review and are not sent automatically.`,
 			disabled: 'false',
 			activeMarkup: 0,
 			runs: [], commands: 0,
@@ -250,7 +250,7 @@ suite('Release notes Try This', () => {
 		}, {
 			label: 'Try This: Local Example',
 			href: sampleUri.toString(),
-			ariaLabel: 'Try This: Local Example A local description. Opens in the Agents window. Chat examples are prepared for review and are not sent automatically.',
+			ariaLabel: 'Try This: Local Example A local description. Chat examples are prepared for review and are not sent automatically.',
 			disabled: 'false',
 			runs: [], commands: [],
 		});

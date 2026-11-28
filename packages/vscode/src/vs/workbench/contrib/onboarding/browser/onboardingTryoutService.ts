@@ -17,7 +17,7 @@ import { IChatEntitlementService, chatRequiresSetup } from '../../../services/ch
 import { IWorkbenchEnvironmentService } from '../../../services/environment/common/environmentService.js';
 import { onboardingScenarioRegistry } from '../common/onboardingRegistry.js';
 import { IOnboardingRunResult, IOnboardingScenario } from '../common/onboardingScenario.js';
-import { AGENTS_WINDOW_TRYOUT_PRESENTATION_KIND, IOnboardingTryoutRunContext, IOnboardingTryoutScenario, IOnboardingTryoutService, IOnboardingTryoutUnavailable, onboardingTryoutPresentationRegistry, OnboardingTryoutAvailability, OnboardingTryoutResult, parseOnboardingTryoutArguments, RUN_ONBOARDING_TRYOUT_COMMAND_ID } from '../common/onboardingTryout.js';
+import { IOnboardingTryoutRunContext, IOnboardingTryoutScenario, IOnboardingTryoutService, IOnboardingTryoutUnavailable, onboardingTryoutPresentationRegistry, OnboardingTryoutAvailability, OnboardingTryoutResult, parseOnboardingTryoutArguments, RUN_ONBOARDING_TRYOUT_COMMAND_ID } from '../common/onboardingTryout.js';
 
 type TryoutEvent = {
 	tryoutId: string;
@@ -137,10 +137,7 @@ export class OnboardingTryoutService extends Disposable implements IOnboardingTr
 		}
 
 		if (scenario.tryout.targetWindow === 'agents' && !this.environmentService.isSessionsWindow) {
-			const presentation = onboardingTryoutPresentationRegistry.get(AGENTS_WINDOW_TRYOUT_PRESENTATION_KIND);
-			return presentation
-				? presentation.getAvailability(scenario)
-				: { kind: 'unavailable', message: localize('onboarding.tryout.agentsUnavailable', "This example requires the Agents window.") };
+			return { kind: 'hidden' };
 		}
 
 		if (scenario.tryout.isAI) {
@@ -186,9 +183,7 @@ export class OnboardingTryoutService extends Disposable implements IOnboardingTr
 	}
 
 	private getPresentationKind(scenario: IOnboardingTryoutScenario): string {
-		return scenario.tryout.targetWindow === 'agents' && !this.environmentService.isSessionsWindow
-			? AGENTS_WINDOW_TRYOUT_PRESENTATION_KIND
-			: scenario.presentation.kind;
+		return scenario.presentation.kind;
 	}
 
 	run(id: string, token = CancellationToken.None, options?: IOnboardingTryoutRunOptions): Promise<OnboardingTryoutResult> {

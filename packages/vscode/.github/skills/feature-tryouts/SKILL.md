@@ -199,7 +199,6 @@ Framework references:
 - [onboardingTryoutActions.test.ts](../../../src/vs/workbench/contrib/onboarding/test/browser/onboardingTryoutActions.test.ts)
 - [guidedTryoutPresentation.test.ts](../../../src/vs/workbench/contrib/onboarding/test/browser/guidedTryoutPresentation.test.ts)
 - [spotlightPresentation.test.ts](../../../src/vs/workbench/contrib/onboarding/test/browser/spotlightPresentation.test.ts)
-- [onboardingTryoutWindow.test.ts](../../../src/vs/workbench/contrib/onboarding/test/electron-browser/onboardingTryoutWindow.test.ts)
 
 ## 12. Validate and report
 

@@ -26,7 +26,7 @@ import { OnboardingTryoutService } from '../../browser/onboardingTryoutService.j
 import { IOnboardingPresentation, onboardingPresentationRegistry } from '../../common/onboardingPresentation.js';
 import { onboardingScenarioRegistry } from '../../common/onboardingRegistry.js';
 import { OnboardingDismissReason, OnboardingOutcome } from '../../common/onboardingScenario.js';
-import { AGENTS_WINDOW_TRYOUT_PRESENTATION_KIND, createOnboardingTryoutUri, IOnboardingTryout, IOnboardingTryoutRunContext, onboardingTryoutPresentationRegistry, OnboardingTryoutAvailability, OnboardingTryoutPreparation, OnboardingTryoutResult, parseOnboardingTryoutArguments, parseOnboardingTryoutUri, registerOnboardingTryout, registerOnboardingTryoutPresentation, RUN_ONBOARDING_TRYOUT_COMMAND_ID } from '../../common/onboardingTryout.js';
+import { createOnboardingTryoutUri, IOnboardingTryout, IOnboardingTryoutRunContext, OnboardingTryoutAvailability, OnboardingTryoutPreparation, OnboardingTryoutResult, parseOnboardingTryoutArguments, parseOnboardingTryoutUri, registerOnboardingTryout, registerOnboardingTryoutPresentation, RUN_ONBOARDING_TRYOUT_COMMAND_ID } from '../../common/onboardingTryout.js';
 
 class CapturingTelemetryService extends NullTelemetryServiceShape {
 	readonly events: { readonly name: string; readonly data?: ITelemetryData }[] = [];
@@ -90,20 +90,6 @@ suite('OnboardingTryoutService', () => {
 			isPayload: (value: unknown): value is undefined => value === undefined,
 			getAvailability,
 			prepare: (_payload, context) => prepare(context),
-		}));
-	}
-
-	function registerWindowOpener(open: (id: string) => Promise<void>) {
-		return store.add(onboardingTryoutPresentationRegistry.register({
-			kind: AGENTS_WINDOW_TRYOUT_PRESENTATION_KIND,
-			getAvailability: () => ({ kind: 'ready' }),
-			prepare: async scenario => ({
-				kind: 'ready',
-				run: async () => {
-					await open(scenario.id);
-					return { kind: 'routed' };
-				},
-			}),
 		}));
 	}
 
@@ -527,31 +513,18 @@ suite('OnboardingTryoutService', () => {
 	test('hidden AI cannot prepare or route and changes are announced', async () => {
 		const { service, sentiment, changed } = createService(false);
 		let notifications = 0;
-		let routed = false;
 		registerTryout({ isAI: true, targetWindow: 'agents' });
-		registerWindowOpener(async () => { routed = true; });
 		store.add(service.onDidChange(() => notifications++));
 		sentiment.hidden = true;
 		changed.fire();
 
 		const availability = service.getAvailability('test.tryout');
 		const result = await service.run('test.tryout');
-		assert.deepStrictEqual({ availability, kind: result.kind, routed, notifications }, {
+		assert.deepStrictEqual({ availability, kind: result.kind, notifications }, {
 			availability: { kind: 'hidden' },
 			kind: 'unavailable',
-			routed: false,
 			notifications: 1,
 		});
-	});
-
-	test('routes a known Agents example before evaluating destination-only requirements', async () => {
-		const { service, telemetry } = createService(false);
-		const routed: string[] = [];
-		registerTryout({ targetWindow: 'agents', when: ContextKeyExpr.has('onlyDefinedInAgents') });
-		registerWindowOpener(async id => { routed.push(id); });
-
-		const result = await service.run('test.tryout');
-		assert.deepStrictEqual({ result, routed, telemetry: telemetry.events }, { result: { kind: 'routed' }, routed: ['test.tryout'], telemetry: [] });
 	});
 
 	test('offers setup without executing it during availability checks', async () => {
