@@ -107,7 +107,6 @@ export class WorkspacesHistoryMainService extends Disposable implements IWorkspa
 
 					// Add to recent documents (Windows only, macOS later)
 					// Skip in portable mode to avoid leaving traces on the machine
-					// Skip in the sessions app to avoid polluting the jump list
 					if (isWindows && recent.fileUri.scheme === Schemas.file && !this.environmentMainService.isPortable) {
 						app.addRecentDocument(recent.fileUri.fsPath);
 					}

@@ -5,7 +5,6 @@
 
 import { VSBuffer } from '../../../base/common/buffer.js';
 import { IStringDictionary } from '../../../base/common/collections.js';
-import { AGENTS_AUTHORITY } from '../../../base/common/network.js';
 import { PerformanceMark } from '../../../base/common/performance.js';
 import { isMacintosh, isNative, isTahoeOrNewer, isWeb } from '../../../base/common/platform.js';
 import { URI, UriComponents, UriDto } from '../../../base/common/uri.js';
@@ -70,13 +69,6 @@ export interface IOpenWindowOptions extends IBaseOpenWindowsOptions {
 	readonly gotoLineMode?: boolean;
 
 	readonly waitMarkerFileURI?: URI;
-
-	/**
-	 * When set, the opened window is asked to open the chat session identified
-	 * by this resource once it is ready. Used to hand off a session (e.g. from
-	 * the Agents window) so the new window restores both the folder and session.
-	 */
-	readonly chatSessionToOpen?: URI;
 }
 
 export interface IAddRemoveFoldersRequest {
@@ -115,34 +107,6 @@ export interface IAgentsWindowDraft {
 export function isAgentsWindowDraft(value: unknown): value is IAgentsWindowDraft {
 	const draft = value as Partial<IAgentsWindowDraft> | undefined;
 	return !!draft && typeof draft.inputText === 'string' && typeof draft.attachments === 'string';
-}
-
-export interface IAgentsWindowNewSessionLink {
-	readonly workspaceUri?: URI;
-	readonly draft: IAgentsWindowDraft;
-}
-
-export function parseExternalAgentsWindowNewSessionLinkUri(uri: URI | string, productUrlProtocol: string): IAgentsWindowNewSessionLink | undefined {
-	const parsed = typeof uri === 'string' ? URI.parse(uri) : uri;
-	if (parsed.scheme !== productUrlProtocol || parsed.authority !== AGENTS_AUTHORITY || parsed.path !== '/new') {
-		return undefined;
-	}
-
-	const params = new URLSearchParams(parsed.query);
-	const workspace = params.get('workspace');
-	const prompt = params.get('prompt');
-	if (!prompt || workspace === '') {
-		return undefined;
-	}
-
-	try {
-		return {
-			workspaceUri: workspace === null ? undefined : URI.parse(workspace, true),
-			draft: { inputText: prompt, attachments: '[]' },
-		};
-	} catch {
-		return undefined;
-	}
 }
 
 export const enum AgentsWindowOpenSource {
