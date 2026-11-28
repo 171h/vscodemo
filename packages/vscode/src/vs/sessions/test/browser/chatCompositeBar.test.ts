@@ -7,7 +7,6 @@ import assert from 'assert';
 import { IContextMenuDelegate } from '../../../base/browser/contextmenu.js';
 import { $, addDisposableListener, append, EventType, scheduleAtNextAnimationFrame } from '../../../base/browser/dom.js';
 import { mainWindow } from '../../../base/browser/window.js';
-import { Separator } from '../../../base/common/actions.js';
 import { Codicon } from '../../../base/common/codicons.js';
 import { timeout } from '../../../base/common/async.js';
 import { Emitter, Event } from '../../../base/common/event.js';
@@ -1058,25 +1057,6 @@ suite('Sessions - ChatCompositeBar', () => {
 					}],
 				}],
 			});
-		} finally {
-			container.remove();
-		}
-	});
-
-	test('shows Copy Link at the bottom of the chat tab context menu', () => {
-		const { container, contextMenuService, tabs } = createHarness(disposables, { isAgentHost: true });
-		mainWindow.document.body.appendChild(container);
-
-		try {
-			tabs[1].dispatchEvent(new MouseEvent(EventType.CONTEXT_MENU, { bubbles: true, cancelable: true, button: 2 }));
-
-			assert.deepStrictEqual(contextMenuService.delegate?.getActions().map(action => action instanceof Separator ? 'separator' : action.label), [
-				'Rename...',
-				'separator',
-				'Delete Chat',
-				'separator',
-				'Copy Link',
-			]);
 		} finally {
 			container.remove();
 		}

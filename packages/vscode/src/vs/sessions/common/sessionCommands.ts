@@ -40,12 +40,6 @@ export const CLOSE_SESSION_COMMAND_ID = 'sessions.chatCompositeBar.close';
 export const TOGGLE_PIN_SESSION_COMMAND_ID = 'sessions.chatCompositeBar.togglePin';
 export const TOGGLE_PIN_CHAT_COMMAND_ID = 'sessions.chatCompositeBar.togglePinChat';
 
-/** Copies a browser link to an Agent Host session. Registered in `agentHostSessionBranchActions.ts`. */
-export const COPY_AGENT_HOST_SESSION_LINK_COMMAND_ID = 'sessions.copyAgentHostSessionLink';
-
-/** Copies a browser link to an Agent Host chat. Registered in `agentHostSessionBranchActions.ts`. */
-export const COPY_AGENT_HOST_CHAT_LINK_COMMAND_ID = 'sessions.copyAgentHostChatLink';
-
 /** Focuses the active session. Registered in `sessionsActions.ts`. */
 export const FOCUS_ACTIVE_SESSION_COMMAND_ID = 'sessions.focusActiveSession';
 
