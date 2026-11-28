@@ -9,9 +9,9 @@ import { promises as fs } from 'fs';
 const pnpm = process.platform === 'win32' ? 'pnpm.cmd' : 'pnpm';
 const rootDir = path.resolve(import.meta.dirname, '..', '..');
 
-function runProcess(command: string, args: ReadonlyArray<string> = []) {
+function runProcess(command: string, args: ReadonlyArray<string> = [], env = process.env) {
 	return new Promise<void>((resolve, reject) => {
-		const child = spawn(command, args, { cwd: rootDir, stdio: 'inherit', env: process.env, shell: process.platform === 'win32' });
+		const child = spawn(command, args, { cwd: rootDir, stdio: 'inherit', env, shell: process.platform === 'win32' });
 		child.on('exit', err => !err ? resolve() : process.exit(err ?? 1));
 		child.on('error', reject);
 	});
@@ -28,13 +28,15 @@ async function exists(subdir: string) {
 
 async function ensureNodeModules() {
 	if (!(await exists('node_modules/.postinstall-state'))) {
-		await runProcess(pnpm, ['run', 'install-fast']);
+		console.log('Installing desktop development dependencies (skipping Playwright browser downloads)…');
+		await runProcess(pnpm, ['run', 'install-fast'], { ...process.env, PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1' });
 	}
 }
 
 async function getElectron() {
 	const { shouldDownloadElectron } = await import('./electronVersion.ts');
 	if (shouldDownloadElectron(rootDir)) {
+		console.log('Downloading Electron for desktop development…');
 		await runProcess(pnpm, ['run', 'electron']);
 	}
 }

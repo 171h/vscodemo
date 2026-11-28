@@ -15,7 +15,7 @@ Node.js 以 `packages/vscode/.nvmrc` 为准，pnpm 版本记录在根 `package.j
 
 根目录安装文档和仓库工具。 `pnpm dev:install` 通过各目录提交的 `pnpm-lock.yaml` 安装 VS Code、构建工具、扩展和远程宿主依赖。各目录保留自己的依赖树，以支持 Electron、构建 Node.js 和远程 Node.js 的编译目标。更新依赖后提交相应的 pnpm 锁文件。
 
-`pnpm start` 启动桌面开发宿主，首次启动时会准备 Electron 和编译产物。需要增量编译时，在另一个终端运行 `pnpm dev:watch`。直接编辑 `packages/vscode` 并提交源码。独立开发的扩展可从各自仓库启动，使用 VSCodemo 作为 Extension Development Host。声明格式见[扩展贡献 Ribbon](./ribbon-contribution.md)。
+`pnpm start` 启动桌面开发宿主，首次启动时会准备 Electron 和编译产物，跳过 Playwright 的测试浏览器下载。运行 `pnpm test:browser` 时会按需安装测试浏览器。需要增量编译时，在另一个终端运行 `pnpm dev:watch`。直接编辑 `packages/vscode` 并提交源码。独立开发的扩展可从各自仓库启动，使用 VSCodemo 作为 Extension Development Host。声明格式见[扩展贡献 Ribbon](./ribbon-contribution.md)。
 
 ## 客户端宿主的内置扩展
 
