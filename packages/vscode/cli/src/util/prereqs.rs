@@ -85,6 +85,8 @@ impl PreReqChecker {
 					Platform::LinuxPPC64LE
 				} else if cfg!(target_arch = "riscv64") {
 					Platform::LinuxRISCV64
+				} else if cfg!(target_arch = "loongarch64") {
+					Platform::LinuxLoong64
 				} else {
 					Platform::LinuxARM64
 				});

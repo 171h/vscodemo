@@ -525,6 +525,7 @@ const BUILD_TARGETS = [
 	{ platform: 'linux', arch: 'arm64' },
 	{ platform: 'linux', arch: 'ppc64le' },
 	{ platform: 'linux', arch: 'riscv64' },
+	{ platform: 'linux', arch: 'loong64' },
 ];
 BUILD_TARGETS.forEach(buildTarget => {
 	const dashed = (str: string) => (str ? `-${str}` : ``);
