@@ -12,11 +12,13 @@ import { getGitCommitDate } from '../lib/date.ts';
 import { applyIncrementalClientChanges, mapWithConcurrency, MAX_CONCURRENT_FILE_OPERATIONS } from './transpile.ts';
 
 const STATE_SCHEMA = 2;
-const BUILD_RECIPE = 5;
+const BUILD_RECIPE = 6;
 const LOCK_STALE_AFTER_MS = 30_000;
 const BUILD_SCOPES = ['src', 'extensions', '.vscode/extensions', 'build', 'gulpfile.mjs', 'package.json', 'pnpm-lock.yaml', '.nvmrc'];
 const API_PROPOSALS_OUTPUT = 'src/vs/platform/extensions/common/extensionsApiProposals.ts';
 const EXTENSION_POINTS_OUTPUT = 'src/vs/workbench/services/extensions/common/extensionPoints.json';
+const CLOUDSOLVE_PATH = '../cloudsolve';
+const cloudsolveManifest = path.join(CLOUDSOLVE_PATH, 'apps/vscode/package.json');
 const EXTENSION_BUILD_ARGS = ['run', 'gulp', 'transpile-extensions', 'compile-extension-media'];
 
 type Fingerprint = string | null;
@@ -263,7 +265,7 @@ export function parseNullSeparatedPaths(output: Buffer): string[] {
 export async function collectSnapshot(repoRoot: string): Promise<BuildFastSnapshot> {
 	const [headOutput, trackedOutput, untrackedOutput] = await Promise.all([
 		runGit(repoRoot, ['rev-parse', 'HEAD']),
-		runGit(repoRoot, ['diff', '--name-only', '-z', '--no-renames', 'HEAD', '--', ...BUILD_SCOPES]),
+		runGit(repoRoot, ['diff', '--relative', '--name-only', '-z', '--no-renames', 'HEAD', '--', ...BUILD_SCOPES]),
 		runGit(repoRoot, ['ls-files', '--others', '--exclude-standard', '-z', '--', ...BUILD_SCOPES]),
 	]);
 	const head = headOutput.toString('utf8').trim();
@@ -271,14 +273,19 @@ export async function collectSnapshot(repoRoot: string): Promise<BuildFastSnapsh
 	const dirtyEntries = await mapWithConcurrency([...dirtyPaths].sort(), MAX_CONCURRENT_FILE_OPERATIONS, async filePath => {
 		return [filePath, await fingerprintFile(path.join(repoRoot, filePath))] as const;
 	});
-	return { head, dirty: Object.fromEntries(dirtyEntries) };
+	const dirty = Object.fromEntries(dirtyEntries);
+	if (await pathExists(path.join(repoRoot, cloudsolveManifest))) {
+		const cloudsolveHead = await runGit(path.join(repoRoot, CLOUDSOLVE_PATH), ['rev-parse', 'HEAD']);
+		dirty[CLOUDSOLVE_PATH] = cloudsolveHead.toString('utf8').trim();
+	}
+	return { head, dirty };
 }
 
 async function getCommittedPaths(repoRoot: string, savedHead: string, currentHead: string): Promise<string[]> {
 	if (savedHead === currentHead) {
 		return [];
 	}
-	const output = await runGit(repoRoot, ['diff', '--name-only', '-z', '--no-renames', savedHead, currentHead, '--', ...BUILD_SCOPES]);
+	const output = await runGit(repoRoot, ['diff', '--relative', '--name-only', '-z', '--no-renames', savedHead, currentHead, '--', ...BUILD_SCOPES]);
 	return parseNullSeparatedPaths(output);
 }
 
@@ -367,7 +374,7 @@ function affectsLane(filePath: string, lane: BuildLane): boolean {
 	}
 	switch (lane) {
 		case 'client': return filePath.startsWith('src/');
-		case 'extensions': return filePath.startsWith('extensions/') || filePath.startsWith('.vscode/extensions/');
+		case 'extensions': return filePath === CLOUDSOLVE_PATH || filePath.startsWith('extensions/') || filePath.startsWith('.vscode/extensions/');
 	}
 }
 
@@ -380,7 +387,9 @@ async function getOutputStatus(repoRoot: string): Promise<OutputStatus> {
 		pathExists(path.join(repoRoot, 'out', 'main.js')),
 		pathExists(path.join(repoRoot, 'extensions', 'configuration-editing', 'out', 'configurationEditingMain.js')),
 	]);
-	return { client, extensions };
+	const hasCloudsolve = await pathExists(path.join(repoRoot, cloudsolveManifest));
+	const hasCloudsolveOutput = !hasCloudsolve || await pathExists(path.join(repoRoot, 'extensions/cloudsolve/package.json'));
+	return { client, extensions: extensions && hasCloudsolveOutput };
 }
 
 function validateSelectedOutputs(plan: BuildFastPlan, outputs: OutputStatus): void {

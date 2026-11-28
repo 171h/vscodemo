@@ -6,10 +6,19 @@ import path from 'node:path';
 const root = path.resolve(import.meta.dirname, '../..');
 const stage = path.join(root, 'build-output', 'vscodium');
 const releaseMetadata = path.join(stage, '.vscodemo-build.json');
+const cloudsolvePath = 'packages/cloudsolve';
+const cloudsolveRoot = path.join(root, cloudsolvePath);
+const git = (cwd, args) => execFileSync('git', args, { cwd, encoding: 'utf8', maxBuffer: 16 * 1024 * 1024 });
+const cloudsolveStatus = git(root, ['submodule', 'status', '--recursive', '--', cloudsolvePath]);
+if (!cloudsolveStatus.startsWith(' ') || /^[+U-]/m.test(cloudsolveStatus)
+	|| !existsSync(path.join(cloudsolveRoot, 'third_party/vscode-codicons/package.json'))) {
+	throw new Error('CloudSolve 子模块及其图标子模块必须检出锁定提交。请执行 git submodule update --init --recursive -- packages/cloudsolve。');
+}
 const inputs = ['OS_NAME', 'VSCODE_ARCH', 'RELEASE_VERSION', 'BUILD_SOURCEVERSION',
 	'BUILD_SOURCEVERSION_DATE', 'MS_TAG', 'MS_COMMIT', 'APP_NAME', 'APP_DISPLAY_NAME',
 	'MSI_PRODUCT_UPGRADE_CODE', 'WINDOWS_PRODUCT_VERSION'];
 const metadata = Object.fromEntries(inputs.map(name => [name, process.env[name] ?? '']));
+metadata.CLOUDSOLVE_COMMIT = cloudsolveStatus.slice(1, 41);
 const serialized = JSON.stringify(metadata, null, 2) + '\n';
 
 if (process.argv[2] === 'yes') {
@@ -40,6 +49,13 @@ for (const relativePath of files.split('\0').filter(Boolean)) {
 	const destination = path.join(stage, prefix === vcs[0] ? 'vscode' : '', relativePath.slice(prefix.length + 1));
 	mkdirSync(path.dirname(destination), { recursive: true });
 	cpSync(source, destination, { verbatimSymlinks: true });
+}
+
+const cloudsolveFiles = git(cloudsolveRoot, ['ls-files', '--cached', '--recurse-submodules', '-z']);
+for (const file of cloudsolveFiles.split('\0').filter(Boolean)) {
+	const destination = path.join(stage, 'cloudsolve', file);
+	mkdirSync(path.dirname(destination), { recursive: true });
+	cpSync(path.join(cloudsolveRoot, file), destination, { verbatimSymlinks: true });
 }
 
 // 发布包继续使用安装器和上游打包任务约定的许可证文件名。

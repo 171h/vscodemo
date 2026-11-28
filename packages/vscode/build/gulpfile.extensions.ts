@@ -15,6 +15,7 @@ import { gulp, filter, plumber, sourcemaps } from './lib/gulp/facade.ts';
 import * as path from 'path';
 import * as nodeUtil from 'util';
 import * as ext from './lib/extensions.ts';
+import { buildCloudsolveExtension } from './lib/cloudsolveExtension.ts';
 import { getVersion } from './lib/getVersion.ts';
 import { createReporter } from './lib/reporter.ts';
 import * as task from './lib/gulp/task.ts';
@@ -206,13 +207,16 @@ export function createExtensionTasks(tsconfigFile: string, repoRoot = root) {
 
 const tasks = compilations.map(tsconfigFile => createExtensionTasks(tsconfigFile));
 
-const transpileExtensionsTask = task.define('transpile-extensions', task.parallel(...tasks.map(t => t.transpileTask)));
+const buildCloudsolveExtensionTask = task.define('build-cloudsolve-extension', buildCloudsolveExtension);
+task.task(buildCloudsolveExtensionTask);
+
+const transpileExtensionsTask = task.define('transpile-extensions', task.parallel(buildCloudsolveExtensionTask, ...tasks.map(t => t.transpileTask)));
 task.task(transpileExtensionsTask);
 
-export const compileExtensionsTask = task.define('compile-extensions', task.parallel(...tasks.map(t => t.compileTask)));
+export const compileExtensionsTask = task.define('compile-extensions', task.parallel(buildCloudsolveExtensionTask, ...tasks.map(t => t.compileTask)));
 task.task(compileExtensionsTask);
 
-export const watchExtensionsTask = task.define('watch-extensions', task.parallel(...tasks.map(t => t.watchTask)));
+export const watchExtensionsTask = task.define('watch-extensions', task.series(buildCloudsolveExtensionTask, task.parallel(...tasks.map(t => t.watchTask))));
 task.task(watchExtensionsTask);
 
 //#region Extension media
@@ -245,7 +249,7 @@ const bundleMarketplaceExtensionsBuildTask = task.define('bundle-marketplace-ext
  * @note this does not clean the directory ahead of it. See {@link cleanExtensionsBuildTask} for that.
  */
 export const compileNonNativeExtensionsBuildTask = task.define('compile-non-native-extensions-build', task.series(
-	bundleMarketplaceExtensionsBuildTask,
+	task.parallel(buildCloudsolveExtensionTask, bundleMarketplaceExtensionsBuildTask),
 	task.define('bundle-non-native-extensions-build', () => ext.packageNonNativeLocalExtensionsStream(false).pipe(gulp.dest('.build')))
 ));
 task.task(compileNonNativeExtensionsBuildTask);
@@ -263,7 +267,7 @@ task.task(compileNativeExtensionsBuildTask);
  */
 export const compileAllExtensionsBuildTask = task.define('compile-extensions-build', task.series(
 	cleanExtensionsBuildTask,
-	bundleMarketplaceExtensionsBuildTask,
+	task.parallel(buildCloudsolveExtensionTask, bundleMarketplaceExtensionsBuildTask),
 	task.define('bundle-extensions-build', () => ext.packageAllLocalExtensionsStream(false).pipe(gulp.dest('.build'))),
 ));
 task.task(compileAllExtensionsBuildTask);

@@ -176,7 +176,7 @@ suite('build-fast planning', () => {
 			createBuildFastState({ ...state(), recipe: 1 }, environment, snapshot, true),
 			createBuildFastState({ ...state(), schema: 1 }, environment, snapshot, true),
 		], Array.from({ length: 3 }, () => ({
-			schema: 2, recipe: 5, environment, client: snapshot, extensions: undefined,
+			schema: 2, recipe: 6, environment, client: snapshot, extensions: undefined,
 		})));
 	});
 
@@ -355,6 +355,30 @@ suite('build-fast orchestration', () => {
 });
 
 suite('build-fast Git discovery', () => {
+	test('tracks a CloudSolve checkout change in the extension lane', async () => {
+		const root = await fs.promises.mkdtemp(path.join(os.tmpdir(), 'vscode-build-fast-workspace-'));
+		try {
+			const vscode = path.join(root, 'packages/vscode');
+			const cloudsolve = path.join(root, 'packages/cloudsolve');
+			await write(vscode, 'src/main.ts', 'export {};');
+			await write(cloudsolve, 'apps/vscode/package.json', '{}');
+			for (const repo of [root, cloudsolve]) {
+				runGit(repo, ['init']);
+				runGit(repo, ['-c', 'user.name=Build Fast', '-c', 'user.email=build-fast@example.com', 'commit', '--allow-empty', '-m', 'initial']);
+			}
+			const before = await collectSnapshot(vscode);
+			assert.deepStrictEqual(Object.keys(before.dirty), ['src/main.ts', '../cloudsolve']);
+			runGit(cloudsolve, ['-c', 'user.name=Build Fast', '-c', 'user.email=build-fast@example.com', 'commit', '--allow-empty', '-m', 'advance']);
+			const after = await collectSnapshot(vscode);
+			const change = computeChangedPaths(before, after, []);
+			assert.deepStrictEqual(change, ['../cloudsolve']);
+			const plan = createBuildPlan(savedState(), environment, changes(change), outputsPresent, false);
+			assert.deepStrictEqual([plan.client, plan.extensions], ['skip', 'full']);
+		} finally {
+			await fs.promises.rm(root, { recursive: true, force: true });
+		}
+	});
+
 	test('snapshots a tracked file replaced by a directory', async () => {
 		const repoRoot = await fs.promises.mkdtemp(path.join(os.tmpdir(), 'vscode-build-fast-git-'));
 		try {
@@ -474,7 +498,7 @@ function state(dirty: Readonly<Record<string, string | null>> = {}): BuildFastSt
 	const snapshot: BuildFastSnapshot = { head: 'saved', dirty };
 	return {
 		schema: 2,
-		recipe: 5,
+		recipe: 6,
 		environment,
 		client: snapshot,
 		extensions: snapshot,

@@ -49,6 +49,10 @@ async function main() {
 	await ensureNodeModules();
 	await getElectron();
 	await ensureCompiled();
+	if (!(await exists('extensions/cloudsolve/package.json'))) {
+		const { buildCloudsolveExtension } = await import('./cloudsolveExtension.ts');
+		await buildCloudsolveExtension();
+	}
 
 	// Can't require this until after dependencies are installed
 	const { getBuiltInExtensions } = await import('./builtInExtensions.ts');
