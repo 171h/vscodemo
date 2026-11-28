@@ -60,9 +60,9 @@
 		{
 			"label": "Build Fast",
 			"type": "shell",
-			"command": "npm run build-fast",
+			"command": "pnpm run build-fast",
 			"windows": {
-				"command": "cmd /c \"npm run build-fast\""
+				"command": "cmd /c \"pnpm run build-fast\""
 			},
 			"presentation": {
 				"reveal": "always",
