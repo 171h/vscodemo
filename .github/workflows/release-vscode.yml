@@ -137,24 +137,14 @@ jobs:
         uses: actions/checkout@v4
         with:
           ref: ${{ needs.metadata.outputs.commit }}
-          submodules: recursive
 
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
-          node-version-file: vscodium/.nvmrc
+          node-version-file: packages/vscode/.nvmrc
 
-      - name: Enable pnpm
-        run: |
-          set -euo pipefail
-          if command -v corepack >/dev/null 2>&1; then
-            if ! { corepack enable && corepack prepare pnpm@11.1.3 --activate; }; then
-              npm install --global pnpm@11.1.3
-            fi
-          elif ! command -v pnpm >/dev/null 2>&1; then
-            npm install --global pnpm@11.1.3
-          fi
-          pnpm --version
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
 
       - name: Setup Python
         uses: actions/setup-python@v5
@@ -210,10 +200,9 @@ jobs:
         if: matrix.platform == 'linux'
         run: |
           set -euo pipefail
-          cd vscodium
+          cd build-output/vscodium
           find vscode -type f -not -path "*/node_modules/*" -not -path "vscode/.build/node/*" -not -path "vscode/.git/*" > vscode.txt
           echo "vscode/.build/extensions/node_modules" >> vscode.txt
-          echo "vscode/.git" >> vscode.txt
           tar -czf vscode.tar.gz -T vscode.txt
 
       - name: Upload prepared source artifact
@@ -221,14 +210,14 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: VSCodemo-vscode-source
-          path: vscodium/vscode.tar.gz
+          path: build-output/vscodium/vscode.tar.gz
           retention-days: 7
 
       - name: Collect release assets
         run: |
           set -euo pipefail
           mkdir -p release-assets
-          cp -a vscodium/assets/. release-assets/
+          cp -a build-output/vscodium/assets/. release-assets/
           find release-assets -maxdepth 1 -type f | sort
 
       - name: Upload workflow artifact
@@ -266,24 +255,14 @@ jobs:
         uses: actions/checkout@v4
         with:
           ref: ${{ needs.metadata.outputs.commit }}
-          submodules: recursive
 
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
-          node-version-file: vscodium/.nvmrc
+          node-version-file: packages/vscode/.nvmrc
 
-      - name: Enable pnpm
-        run: |
-          set -euo pipefail
-          if command -v corepack >/dev/null 2>&1; then
-            if ! { corepack enable && corepack prepare pnpm@11.1.3 --activate; }; then
-              npm install --global pnpm@11.1.3
-            fi
-          elif ! command -v pnpm >/dev/null 2>&1; then
-            npm install --global pnpm@11.1.3
-          fi
-          pnpm --version
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
 
       - name: Setup Python
         uses: actions/setup-python@v5
@@ -300,7 +279,7 @@ jobs:
         uses: actions/download-artifact@v4
         with:
           name: VSCodemo-vscode-source
-          path: vscodium
+          path: build-output/vscodium
 
       - name: Build Alpine remote hosts
         env:
@@ -308,13 +287,9 @@ jobs:
           npm_config_arch: x64
         run: |
           set -euo pipefail
-          cd vscodium
+          cd build-output/vscodium
 
-          # 预置 musl Node.js（自带 npm 10.9）供容器内 npm ci 使用：
-          # postinstall 的 docker 命令会把 vscode/.build/nodejs-musl/usr/local/bin
-          # 加到 PATH 最前；镜像自带的 npm 11 对 overrides 语义与生成锁文件的
-          # npm 10 不同，会误报 package-lock 不同步（Missing: cpu-features）。
-          # 对齐 MS 官方 alpine 流水线的做法，node 版本取自 remote/.npmrc 的 target。
+          # 为 Alpine 容器提供与远程宿主一致的 musl Node.js。
           tar -xzf ./vscode.tar.gz vscode/remote/.npmrc
           NODE_VERSION="$(grep '^target=' vscode/remote/.npmrc | cut -d '"' -f 2)"
           NODE_TAR="node-v${NODE_VERSION}-linux-x64-musl.tar.gz"
@@ -324,13 +299,13 @@ jobs:
           rm -f "/tmp/${NODE_TAR}"
           echo "==> musl node 就绪: $(vscode/.build/nodejs-musl/usr/local/bin/node -v 2>/dev/null || echo '仅容器内可执行')"
 
-          bash build/alpine/package_reh.sh
+          bash ../../packages/vscodium/build/alpine/package_reh.sh
 
       - name: Collect Alpine assets
         run: |
           set -euo pipefail
           mkdir -p release-assets
-          cp -a vscodium/assets/. release-assets/
+          cp -a build-output/vscodium/assets/. release-assets/
           find release-assets -maxdepth 1 -type f | sort
 
       - name: Upload Alpine artifact
@@ -354,7 +329,6 @@ jobs:
         uses: actions/checkout@v4
         with:
           ref: ${{ needs.metadata.outputs.commit }}
-          submodules: recursive
 
       - name: Download Linux assets
         uses: actions/download-artifact@v4
@@ -364,7 +338,7 @@ jobs:
 
       - name: Stage Snap launcher
         shell: bash
-        run: cp -a vscodium/stores/snapcraft/stable/snap/local build/snapcraft/snap/
+        run: cp -a packages/vscodium/stores/snapcraft/stable/snap/local build/snapcraft/snap/
 
       - name: Build Snap
         id: build
