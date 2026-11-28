@@ -193,6 +193,7 @@ function packageTask(platform: string, arch: string, sourceFolderName: string, d
 		let productJsonContents: string;
 		const productJsonStream = gulp.src(['product.json'], { base: '.' })
 			.pipe(jsonEditor((json: Record<string, unknown>) => {
+				json.serverDownloadUrlTemplate = 'https://github.com/171h/vscodemo/releases/download/1.143.17232/vscodemo-reh-${os}-${arch}-1.143.17232.tar.gz';
 				json.commit = commit;
 				json.nlsMetadataHash = computeNLSMetadataHash(path.join(import.meta.dirname, '..', out), commit);
 				json.date = readISODate(out);
