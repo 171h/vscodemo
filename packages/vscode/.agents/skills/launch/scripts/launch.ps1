@@ -11,7 +11,6 @@ param(
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
-$agents = $false
 $sourceUserDataDir = ''
 $repo = ''
 $cloneExtensions = $false
@@ -344,10 +343,6 @@ $extraArgs = [System.Collections.Generic.List[string]]::new()
 for ($index = 0; $index -lt $cliArgs.Count; $index++) {
 	$argument = $cliArgs[$index]
 	switch ($argument) {
-		'--agents' {
-			$agents = $true
-			continue
-		}
 		'--session-title' {
 			if ($index + 1 -ge $cliArgs.Count) {
 				Exit-Usage 'Missing value for --session-title.'
@@ -498,29 +493,17 @@ try {
 	$sourceSettingsFile = Join-Path $sourceUserDataDir 'User\settings.json'
 	New-Item -ItemType Directory -Force -Path (Split-Path -Parent $settingsFile) | Out-Null
 	$settingsScript = Join-Path $PSScriptRoot 'updateSettings.ts'
-	$settingsSessionTitle = if ($agents) { '' } else { $sessionTitle }
-	& $node $settingsScript $settingsFile $settingsSessionTitle $sourceSettingsFile
+	& $node $settingsScript $settingsFile $sessionTitle $sourceSettingsFile
 	if ($LASTEXITCODE -ne 0) {
 		throw "Failed to update launch settings in $settingsFile"
 	}
 	Write-LaunchError "[launch.ps1] ensured files.simpleDialog.enable=true in $settingsFile"
 	if (-not [string]::IsNullOrWhiteSpace($sessionTitle)) {
-		if ($agents) {
-			Write-LaunchError "[launch.ps1] set Agents command center title for session: $sessionTitle"
-		} else {
-			Write-LaunchError "[launch.ps1] set window.title for session: $sessionTitle"
-		}
+		Write-LaunchError "[launch.ps1] set window.title for session: $sessionTitle"
 	}
 	$profileReadyMs = $launchStopwatch.ElapsedMilliseconds
 
 	$launchArgs = [System.Collections.Generic.List[string]]::new()
-	if ($agents) {
-		$launchArgs.Add('--agents')
-		if (-not [string]::IsNullOrWhiteSpace($sessionTitle)) {
-			$sessionTitleBase64 = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($sessionTitle)).TrimEnd('=').Replace('+', '-').Replace('/', '_')
-			$launchArgs.Add("--session-title-base64=$sessionTitleBase64")
-		}
-	}
 	$launchArgs.Add("--user-data-dir=$destinationUdd")
 	$launchArgs.Add("--extensions-dir=$extensionsDir")
 	$launchArgs.Add("--shared-data-dir=$sharedDataDir")
@@ -586,7 +569,6 @@ try {
 		runDir = $runDir
 		logFile = $logFile
 		repo = $repo
-		agents = [bool]$agents
 		timings = [PSCustomObject]@{
 			profileMs = $profileReadyMs
 			preLaunchMs = $preLaunchReadyMs - $profileReadyMs

@@ -37,7 +37,7 @@ The clone is **slim**: workspace storage, browser caches, file history, cached V
 
 > The launcher always sets `files.simpleDialog.enable: true` in the launched profile's `User/settings.json`. This is required for automation: VS Code's native OS file dialogs cannot be driven via `@playwright/cli` over CDP and are completely unreachable over SSH on headless macOS. The simple (quick-input) dialog can be navigated with `press` and clipboard paste. The override is per-launch and only affects throwaway profiles.
 
-> Before launching from an agent session, call `get_current_session` and pass its `title` as `--session-title`. For a regular editor window, the launcher writes that title into the throwaway profile's `window.title` setting. For an Agents window, it passes the title to the Command Center. This never modifies the source profile.
+> Before launching from an agent session, call `get_current_session` and pass its `title` as `--session-title`. The launcher writes that title into the throwaway profile's `window.title` setting. This never modifies the source profile.
 
 > For unattended automation, pass `--disable-workspace-trust` so a trust dialog cannot block the flow or extension-host startup. The override is process-scoped and does not modify the source profile. Only use it with content you trust.
 
@@ -49,7 +49,6 @@ The launcher script lives next to this SKILL.md at `scripts/launch.sh` (macOS/Li
 # LAUNCH=<dir-of-this-SKILL.md>/scripts/launch.sh
 SESSION_TITLE=<title-from-get_current_session>
 "$LAUNCH" --session-title "$SESSION_TITLE"   # default: workbench
-"$LAUNCH" --agents --session-title "$SESSION_TITLE"
 "$LAUNCH" -- <workspace-path>                # forward extra args to code.sh
 "$LAUNCH" --source-user-data-dir <path>      # pick a specific authed profile
 "$LAUNCH" --repo <vscode-repo-root>          # if not run from the repo
@@ -66,7 +65,6 @@ $skillDir = '<dir-of-this-SKILL.md>'
 $launch = Join-Path $skillDir 'scripts\launch.ps1'
 $sessionTitle = '<title-from-get_current_session>'
 & $launch --session-title $sessionTitle         # default: workbench
-& $launch --agents --session-title $sessionTitle
 & $launch -- --use-mock-keychain               # forward extra args to code.bat
 & $launch --source-user-data-dir C:\path\to\profile
 & $launch --repo C:\path\to\vscode
@@ -236,13 +234,13 @@ If the screenshot shows missing icons, blank content, or visibly broken layout, 
 
 ### Focusing the chat input
 
-Use the `playwrightScripts/focus-chat-input.ts` script in both the regular workbench and the Agents window. It performs the complete focus flow in one Playwright call:
+Use the `playwrightScripts/focus-chat-input.ts` script in the regular workbench. It performs the complete focus flow in one Playwright call:
 
 1. If a visible chat input is already focused, it does nothing.
 2. If a visible chat input exists but is not focused, it focuses that input.
 3. Otherwise, it invokes the platform chat-focus chord, waits for the input, and focuses it only if the chord did not already do so.
 
-The script detects the platform from the browser page, prefers the active Agents session, and excludes inline chat inputs. If the cloned profile has customized the default chord, it falls back to the surface-specific command through the Command Palette.
+The script detects the platform from the browser page and excludes inline chat inputs. If the cloned profile has customized the default chord, it falls back to the surface-specific command through the Command Palette.
 
 ```bash
 LAUNCH_DIR=<dir-of-this-SKILL.md>
@@ -331,7 +329,7 @@ export PW_SESSION
 
 # In agent A's shell:
 PW_SESSION="agent-A-$$"
-INFO=$("$LAUNCH" --agents -- --use-mock-keychain | tail -n1)
+INFO=$("$LAUNCH" -- --use-mock-keychain | tail -n1)
 CDP=$(node -p 'JSON.parse(process.argv[1]).cdpPort' "$INFO")
 npx @playwright/cli -s=$PW_SESSION attach --cdp=http://127.0.0.1:$CDP
 npx @playwright/cli -s=$PW_SESSION run-code --filename="$FOCUS_CHAT"
@@ -339,7 +337,7 @@ node "$PASTE" "prompt for A"   # helper picks up $PW_SESSION
 
 # In agent B's shell (running concurrently):
 PW_SESSION="agent-B-$$"
-INFO=$("$LAUNCH" --agents -- --use-mock-keychain | tail -n1)
+INFO=$("$LAUNCH" -- --use-mock-keychain | tail -n1)
 CDP=$(node -p 'JSON.parse(process.argv[1]).cdpPort' "$INFO")
 npx @playwright/cli -s=$PW_SESSION attach --cdp=http://127.0.0.1:$CDP
 npx @playwright/cli -s=$PW_SESSION run-code --filename="$FOCUS_CHAT"
@@ -349,21 +347,6 @@ node "$PASTE" "prompt for B"
 Each agent gets its own `cliDaemon` bound to its own CDP, so the pastes / clicks / snapshots don't cross-contaminate. Verified live with two concurrent instances. **macOS Mach-ports caveat:** on macOS, beyond ~2–3 concurrent Code OSS instances Crashpad's exception handler tends to die with `mach_port_request_notification: invalid capability`. That's a separate, OS-level limit; it's not affected by the session name.
 
 > **Cleanup for `cliDaemon` processes:** stop your session's daemon with `npx @playwright/cli -s=$PW_SESSION close`, or nuke all stale daemons (after killing all the Code OSS windows) with `npx @playwright/cli kill-all`. Session daemons live under `~/Library/Caches/ms-playwright/daemon/<hash>/`.
-
-### Agents window selector differences
-
-The Agents window does not use the regular workbench `.interactive-input-editor` wrapper. Selector checks that are scoped to that wrapper may return nothing even when the Agents chat input is focused.
-
-```js
-// Regular-workbench-specific selector; do not assume this exists in Agents.
-document.querySelectorAll('.interactive-input-editor .view-line')
-
-// More useful checks in Agents.
-document.querySelectorAll('.view-line')
-document.activeElement?.matches('.native-edit-context, textarea.inputarea')
-```
-
-The focus script accounts for these DOM differences and prioritizes the active Agents session.
 
 ### Verifying and clearing chat text
 
@@ -377,8 +360,6 @@ npx @playwright/cli -s=$PW_SESSION eval '
   return Array.from(viewLines).map(viewLine => viewLine.textContent).join("|");
 })()'
 ```
-
-For the Agents window, use a fresh snapshot plus the broader selector/focus checks above instead of assuming the regular sidebar wrapper is present.
 
 To clear the focused Monaco input:
 

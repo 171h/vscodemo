@@ -12,7 +12,7 @@
 # caller can pick them up programmatically. Logs go to stderr.
 #
 # Usage:
-#   launch.sh [--agents] [--session-title <title>] [--source-user-data-dir <path>] [--repo <vscode-repo-root>]
+#   launch.sh [--session-title <title>] [--source-user-data-dir <path>] [--repo <vscode-repo-root>]
 #             [--clone-extensions] [--full] [--skip-prelaunch]
 #             [--disable-workspace-trust]
 #             [-- <extra code.sh args>]
@@ -36,7 +36,6 @@
 set -euo pipefail
 umask 077
 
-AGENTS=0
 SOURCE_UDD="${CODE_OSS_DEV_AUTHED_USER_DATA_DIR:-$HOME/.vscode-oss-dev}"
 REPO=""
 EXTRA_ARGS=()
@@ -48,7 +47,6 @@ SESSION_TITLE=""
 
 while [[ $# -gt 0 ]]; do
 	case "$1" in
-		--agents) AGENTS=1; shift ;;
 		--session-title)
 			if [[ $# -lt 2 ]]; then
 				echo "Missing value for --session-title." >&2
@@ -195,21 +193,13 @@ SETTINGS_FILE="$DEST_UDD/User/settings.json"
 SOURCE_SETTINGS_FILE="$SOURCE_UDD/User/settings.json"
 mkdir -p "$(dirname "$SETTINGS_FILE")"
 SETTINGS_SCRIPT="$(cd "$(dirname "$0")" && pwd)/updateSettings.ts"
-SETTINGS_SESSION_TITLE="$SESSION_TITLE"
-if [[ "$AGENTS" == "1" ]]; then
-	SETTINGS_SESSION_TITLE=""
-fi
-if ! node "$SETTINGS_SCRIPT" "$SETTINGS_FILE" "$SETTINGS_SESSION_TITLE" "$SOURCE_SETTINGS_FILE"; then
+if ! node "$SETTINGS_SCRIPT" "$SETTINGS_FILE" "$SESSION_TITLE" "$SOURCE_SETTINGS_FILE"; then
 	echo "[launch.sh] failed to update launch settings in $SETTINGS_FILE" >&2
 	exit 1
 fi
 echo "[launch.sh] ensured files.simpleDialog.enable=true in $SETTINGS_FILE" >&2
 if [[ -n "$SESSION_TITLE" ]]; then
-	if [[ "$AGENTS" == "1" ]]; then
-		echo "[launch.sh] set Agents command center title for session: $SESSION_TITLE" >&2
-	else
-		echo "[launch.sh] set window.title for session: $SESSION_TITLE" >&2
-	fi
+	echo "[launch.sh] set window.title for session: $SESSION_TITLE" >&2
 fi
 PROFILE_READY_MS=$(monotonic_ms)
 
@@ -228,13 +218,6 @@ ARGS=(
 )
 if [[ "$DISABLE_WORKSPACE_TRUST" == "1" ]]; then
 	ARGS+=("--disable-workspace-trust")
-fi
-if [[ "$AGENTS" == "1" ]]; then
-	ARGS=("--agents" "${ARGS[@]}")
-	if [[ -n "$SESSION_TITLE" ]]; then
-		SESSION_TITLE_BASE64=$(node -e 'process.stdout.write(Buffer.from(process.argv[1], "utf8").toString("base64url"))' -- "$SESSION_TITLE")
-		ARGS+=("--session-title-base64=$SESSION_TITLE_BASE64")
-	fi
 fi
 if (( ${#EXTRA_ARGS[@]} )); then
 	ARGS+=("${EXTRA_ARGS[@]}")
@@ -303,7 +286,6 @@ node -e '
 		runDir: process.argv[4],
 		logFile: process.argv[5],
 		repo: process.argv[6],
-		agents: '"$AGENTS"' === 1,
 		timings: {
 			profileMs: profileReadyAt - startedAt,
 			preLaunchMs: preLaunchReadyAt - profileReadyAt,
