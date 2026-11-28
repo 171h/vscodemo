@@ -29,7 +29,7 @@ The source of truth is `extensionConfigurationPolicy` in `vscode-distro` `mixin/
 
 The fixture must match the pinned distro policy data or the policy-export integration test fails.
 
-The canonical export launches both Workbench and the Agents window with isolated profiles and merges their policy catalogs. Do not invoke a single entrypoint directly.
+The canonical export launches the Workbench with an isolated profile and produces its policy catalog. Do not invoke the product entrypoint's `--export-policy-data` directly.
 
 Downstream consumers:
 

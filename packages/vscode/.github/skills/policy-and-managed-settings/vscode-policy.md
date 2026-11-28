@@ -79,7 +79,7 @@ Keep the applied-requirement predicates and user-visible impacts in `agentHostPo
 4. Run `npm run export-policy-data`.
 5. Verify the policy appears and include `build/lib/policies/policyData.jsonc`.
 
-Never edit or synthesize `policyData.jsonc`, and never invoke a single product entrypoint's `--export-policy-data` directly. Run the npm command from the worktree containing the source change; it exports both Workbench and the Agents window, detects conflicting policy metadata, and produces the complete catalog.
+Never edit or synthesize `policyData.jsonc`, and never invoke the product entrypoint's `--export-policy-data` directly. Run the npm command from the worktree containing the source change; it exports the Workbench policy catalog and produces the complete output.
 
 The blocking `src/vs/workbench/contrib/policyExport/test/node/policyExport.integrationTest.ts` uses this canonical export path in check mode.
 
