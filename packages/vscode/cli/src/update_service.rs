@@ -90,7 +90,7 @@ impl UpdateService {
 	) -> Result<Release, AnyError> {
 		let update_endpoint = get_update_endpoint()?;
 		let download_url = format!(
-			"{}/{}/{}/{}/latest.json",
+			"{}/{}/{}/{}/user/latest.json",
 			&update_endpoint,
 			quality_download_segment(quality),
 			platform.os(),
