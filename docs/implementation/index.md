@@ -1,16 +1,21 @@
 # 实现记录
 
-本仓库维护下列源码补丁：
+| 位置 | 职责 |
+| --- | --- |
+| `packages/vscode/src/vs/workbench/browser/parts/ribbon/` | Ribbon 部件、菜单和响应式布局 |
+| `packages/vscode/src/vs/workbench/browser/parts/ribbon/ribbonService.ts` | Ribbon 服务和扩展贡献结构 |
+| `packages/vscode/src/vs/workbench/test/browser/parts/ribbon/` | Ribbon 浏览器回归测试 |
+| `packages/vscode/product.json` | VSCodemo 品牌、扩展市场和安装身份 |
+| `packages/vscode/build/` | VS Code 的 pnpm 安装、编译和平台产物布局 |
+| `packages/vscodium/build/` | 平台安装包、压缩包与打包工具 |
 
-| 补丁 | 作用 | 保留理由 |
-| --- | --- | --- |
-| `100-build-darwin-app-name.patch` | macOS 应用包名读取 `product.nameShort` | VSCodemo 品牌适配 |
-| `208-build-fromlocalnormal-no-npm.patch` | 非 esbuild 内置扩展打包时跳过不必要的 npm 依赖解析 | 避免 Windows Node.js 22 下 `@vscodium/vsce` 的 `checkNPM()` 偶发 `spawn UNKNOWN`；hunk 同时兼容干净 VS Code 与 VSCodium 后置基线 |
-| `216-build-product-company-name.patch` | Electron 元数据读取 product 公司名与版权 | VSCodemo 品牌适配 |
-| `217-build-win32-inno-publisher.patch` | Windows Inno 安装器读取 product 发布者信息，并把预发布 SemVer 映射为纯数字文件版本 | VSCodemo 品牌适配；避免 Inno 拒绝带连字符的 `VersionInfoVersion` |
-| `219-feature-ribbon-part.patch` | 新增全宽 Ribbon Part、折叠交互、内置 File/View/Help 标签、按菜单分隔线生成的命名功能组、`contributes.ribbon` 与回归测试；按钮支持全高、半高、三分之一高及纵向、纯图标、横向图文布局，可组成一至三行；全高图标占满标题外的可用高度，并通过锚定在 `.monaco-workbench .part.ribbon` 与 `.monaco-workbench .ribbon-overlay` 的 (0,5,0) 特异性规则同时压过 `.codicon[class*='codicon-']` (0,2,0) 简写与 `.monaco-workbench .part .codicon` (0,4,0) 缩放规则，让响应式字号真正生效，紧凑图文垂直居中；支持 Office 风格分割下拉按钮、单体下拉按钮、带代表图标且纵向排列标题与箭头的折叠组按钮、同一 Context View 内带返回导航的递归 Ribbon 菜单项，以及在无脚本 sandbox iframe 中显示 HTML/CSS 静态内容；展开内容区高 98px；宽度不足时按声明逐级切换按钮尺寸/图文样式、将相近功能合并为下拉菜单，再从右向左逐组折叠，最后通过按边界显示的悬浮箭头无滚动条滚动 | Ribbon 核心功能 |
+## 源码导入与迁移
 
-### `219-feature-ribbon-part.patch` 维护记录
+VS Code 和 VSCodium 分别以版本锁指定的源码树首次提交。通用、稳定版 Windows、macOS、Linux、Alpine 和 s390x 的适用改动，以及 VSCodemo 的五个补丁均有独立提交。对应的来源记录在提交正文中。原有 `.patch.no` 文件在锁定发行中处于停用状态，Insider 和补丁维护助手属于已移除的上游工作流。Linux 客户端打包通过 `VSCODE_SKIP_REMOTE_DEPENDENCIES` 跳过远程依赖。
+
+Ribbon 变更后在开发宿主验证贡献声明、命令参数、窗口缩放、布局恢复和菜单失焦。按影响核对浅色、深色、高对比度和键盘导航。
+
+## Ribbon 历史记录
 
 - 2026-11-28：适配 VS Code 1.143.1。启动 Splash 将保存的 Ribbon 高度纳入新版浮动面板的内容起点，旧布局记录缺省为零。同步重做 `100` 和 `216` 的 Electron 品牌补丁上下文。新版构建已移除 `build/lib/optimize.ts`，随之移除 `218` 和仅由该补丁消费的 `VSCODE_MINIFY_CONCURRENCY`。
 - 2026-11-28：销毁 Ribbon 时关闭未收起的菜单和覆盖层，折叠分组关闭时释放焦点跟踪器及事件订阅。浏览器测试按模拟的宽度限制滚动偏移，并在弹层容器本身检查折叠分组样式类。

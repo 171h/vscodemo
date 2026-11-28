@@ -1,6 +1,6 @@
 # AI 协作与交付手册
 
-本手册适用于 VSCodemo 的任务实施、评审与交付。仓库级约束见 [AGENTS.md](https://github.com/171h/vscodemo/blob/main/AGENTS.md)，Ribbon 贡献、补丁和构建细节见对应的开发指南。通用协作约定以 CloudSolve 的 [AGENTS.md](https://github.com/171h/cloudsolve/blob/main/AGENTS.md) 和[协作与交付手册](https://github.com/171h/cloudsolve/blob/main/docs/ai/ai-collaboration-playbook.md)为参照，工程验证使用 VSCodemo 的脚本和工作流。
+本手册适用于 VSCodemo 的任务实施、评审与交付。仓库级约束见 [AGENTS.md](https://github.com/171h/vscodemo/blob/main/AGENTS.md)，Ribbon 贡献、源码和构建细节见对应的开发指南。通用协作约定以 CloudSolve 的 [AGENTS.md](https://github.com/171h/cloudsolve/blob/main/AGENTS.md) 和[协作与交付手册](https://github.com/171h/cloudsolve/blob/main/docs/ai/ai-collaboration-playbook.md)为参照，工程验证使用 VSCodemo 的脚本和工作流。
 
 ## 1. 指令优先级与工作模式
 
@@ -24,7 +24,7 @@
 | --- | --- |
 | 文档与协作指南 | `git diff --check`，核对文档中的命令、链接与导航，运行 `pnpm install --frozen-lockfile` 和 `pnpm docs:build` |
 | 仓库脚本或构建辅助工具 | 在 Git Bash 运行受影响 shell 脚本的 `bash -n`，并运行适用的测试和实际调用路径。例如改 Windows 产品版本时运行 `node --test scripts/lib/resolve-windows-product-version.test.mjs` |
-| 手写补丁、品牌覆盖或上游升级 | 按 `AGENTS.md` 检查补丁双基线，在隔离的上游工作副本运行 `bash scripts/prepare.sh`，按发行影响运行 `bash scripts/build.sh`。涉及安装包或压缩包时使用 `bash scripts/build.sh --assets` |
+| 宿主源码、产品配置或上游升级 | 检查 `packages/vscode` 直接修改与上游基线，运行 `pnpm dev:install` 和适用的源码测试。按影响运行 `pnpm build` 或 `pnpm build:assets`，发行准备可用 `bash scripts/build.sh --prepare-only` 验证 |
 | Ribbon 功能与贡献契约 | 运行受影响的上游测试，并在开发宿主验证扩展声明、命令触发和布局。交互变更按影响验证窗口宽度、浅色/深色/高对比度、键盘与焦点，以及弹层关闭后的资源释放 |
 
 按改动范围组合检查。纯文档改动适用文档检查。评审以当前 PR 的实际提交和标题、描述为准，核对适用的本地验证与 GitHub 检查。授权协作者触发的 [PR Build](https://github.com/171h/vscodemo/blob/main/.github/workflows/pr-build.yml) 使用 PR 提交执行 Windows x64 产物验证。`@magic-ci-bot build` 评论会触发该构建，获得授权后方可发送。发行平台与打包验证以[发行工作流](https://github.com/171h/vscodemo/blob/main/.github/workflows/release-vscode.yml)为准。
@@ -35,9 +35,9 @@
 
 - 每完成一个可独立验收的任务做一次本地提交。提交只包含相关实现、验证和文档。提交前检查暂存区，排除过程材料、缓存、产物与无关格式化。
 - 提交与 PR 标题使用 Conventional Commits，格式为 `type(scope): subject` 或 `type: subject`。主题用简洁的中文祈使句，不加句号。正文和 PR 描述使用中文，交代动机、影响、迁移边界及实际验证结果。仓库提供 PR 模板时按模板填写。
-- 允许的类型为 `feat`、`fix`、`docs`、`refactor`、`perf`、`test`、`chore`、`ci` 和 `build`。VSCodemo 的构建链、依赖及上游升级使用 `build`。推荐范围包括 `ai`、`docs`、`extensions`、`patches`、`product`、`scripts` 与 `upstream`。破坏性变更使用 `!` 或 `BREAKING CHANGE:` 脚注。
+- 允许的类型为 `feat`、`fix`、`docs`、`refactor`、`perf`、`test`、`chore`、`ci` 和 `build`。VSCodemo 的构建链、依赖及上游升级使用 `build`。推荐范围包括 `ai`、`docs`、`extensions`、`vscode`、`vscodium`、`product`、`scripts` 与 `upstream`。破坏性变更使用 `!` 或 `BREAKING CHANGE:` 脚注。
 - 代理提交时以用户为 Author，保留代理的 `Co-Authored-By` 脚注及已有署名。平台固定以 `copilot-swe-agent[bot]` 为 Author 时附加 `Co-authored-by: 171h <40647432+171h@users.noreply.github.com>`。仅含 Git trailers 的内容视为无正文。
-- 示例为 `docs(ai): 完善 AI 协作与交付指南`、`fix(patches): 修复 Ribbon 下拉菜单焦点恢复` 和 `build(upstream): 升级 VS Code 与 VSCodium`。本仓库的提交策略通过本地核对及评审执行。
+- 示例为 `docs(ai): 完善 AI 协作与交付指南`、`fix(vscode): 修复 Ribbon 下拉菜单焦点恢复` 和 `build(upstream): 升级 VS Code 与 VSCodium`。本仓库的提交策略通过本地核对及评审执行。
 
 ### 3.3 推送与发布
 
@@ -49,7 +49,7 @@
 ### 4.1 评审范围与重点
 
 - 只评审本次变更或用户指定范围。开工前读取 `AGENTS.md` 和涉及的领域指南，按第 3 节核对真实验证结果。
-- 重点检查变更层级、共享逻辑复用、补丁双基线和扩展契约兼容性。检查边界值、并发、失败路径、输入校验、授权及敏感数据、类型、性能和资源释放。测试应覆盖可观察行为与真实回归场景。
+- 重点检查变更层级、共享逻辑复用、源码与上游基线和扩展契约兼容性。检查边界值、并发、失败路径、输入校验、授权及敏感数据、类型、性能和资源释放。测试应覆盖可观察行为与真实回归场景。
 - Ribbon 变更还要核对扩展声明、宿主注册、命令参数、布局和状态恢复，按影响验证主题、窗口宽度、键盘及焦点路径。发布或构建改动核对锁定输入、平台差异和实际产物。
 
 ### 4.2 输出与修复闭环
@@ -67,13 +67,13 @@
 
 - 「全面排查」或「彻底修复」要求沿同一根因检查全部受影响入口。例如 Ribbon 变更按影响核对贡献声明、schema、宿主注册、命令、布局、状态、测试与扩展文档。定位共享契约后修复权威实现并检查调用方。
 - 新增能力依次核对公开扩展 API、产品覆盖与上游注入点。改动样式或交互时复用已有主题令牌、控件和菜单服务。面向用户的界面文字沿用扩展或 VS Code 的本地化机制，稳定命令 ID、配置键和持久化值。
-- 新增或大幅修改的仓库自有 TypeScript / JavaScript 文件在顶部用中文说明文件职责。上游补丁中的代码沿用上游文件头和注释规范。注释记录当前行为、约束和理由。
+- 新增或大幅修改的仓库自有 TypeScript / JavaScript 文件在顶部用中文说明文件职责。上游源码中的代码沿用上游文件头和注释规范。注释记录当前行为、约束和理由。
 - 依据已锁定的上游源码、仓库声明、公开接口和实际运行结果验证行为。外部截图、样例或其他仓库的配置可用于定位线索，改动前应核对当前版本与适用条件。
-- 新增行为或修复回归时，按影响补齐边界、错误路径和旧数据兼容验证。针对补丁中的测试，使用对应的上游测试入口。
+- 新增行为或修复回归时，按影响补齐边界、错误路径和旧数据兼容验证。针对源码中的测试，使用对应的上游测试入口。
 
 ## 6. 文档与临时材料
 
-- 每条规则保留一个权威入口，其他位置用链接。正式指南描述当前接口、路径、约束和验证方式。登记补丁和升级记录分别使用实现记录与发布记录。
+- 每条规则保留一个权威入口，其他位置用链接。正式指南描述当前接口、路径、约束和验证方式。登记源码实现和升级记录分别使用实现记录与发布记录。
 - 评审草稿、任务计划、迁移过程与验收台账放在 `tmp/<任务名>/`，日志放在 `logs/<任务名>/`，工具缓存放在 `.cache/`。这些目录由 Git 忽略。
 - 新增长期文档时更新 `AGENTS.md` 文档地图与 `docs/.vitepress/config.mts` 对应侧边栏。改动文档后按第 3 节验证导航、链接和构建。
 

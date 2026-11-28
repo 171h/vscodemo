@@ -1,58 +1,33 @@
 # VSCodemo
 
-VSCodemo 是一个用于扩展开发与调试的专用 VS Code 宿主。它以 VSCodium 构建链为
-基础，提供 Ribbon 能力，并将产品名设为 `VSCodemo`。
+VSCodemo 是面向扩展开发与调试的 VS Code 宿主，包含 Ribbon 功能区、独立产品标识和 VSCodium 打包工具。
 
-调试目标扩展不应内置到产物中，避免通过 Extension Development Host 调试时同时加载
-两个副本。
+| 路径 | 内容 |
+| --- | --- |
+| `packages/vscode/` | VS Code 工作台源码、Ribbon 扩展点、测试和产品配置 |
+| `packages/vscodium/` | VSCodium 构建、打包和发布辅助工具 |
+| `upstream.lock.json` | 两份上游源码的仓库、版本和原始提交 |
+| `build-output/vscodium/` | 发行构建目录，安装包和压缩包位于其 `assets/` 子目录 |
 
-## 核心组成
+## 本地开发
 
-- `patches/219-feature-ribbon-part.patch`：新增 Ribbon Part 和
-  `contributes.ribbon` 扩展点。
-- `product/product.override.json`：将 VSCodium 品牌隔离为 VSCodemo。
-- `patches/100-*`、`216-*`、`217-*` 与 Windows MSI helper：使 VSCodemo 品牌在
-  macOS/Windows 打包元数据中保持一致。这些属于产品改名的必要适配，不引入功能改造。
-
-## 初始化与开发
-
-所有 shell 脚本都应从 Git Bash 运行：
+使用 `packages/vscode/.nvmrc` 对应的 Node.js 版本或同主版本的更新版本，以及根 `package.json` 指定的 pnpm 版本。
 
 ```bash
-bash scripts/init.sh
-bash scripts/prepare.sh
-cd vscode
-npm i
-npm run watch
+pnpm install --frozen-lockfile
+pnpm dev:install
+pnpm dev:watch
 ```
 
-另开一个 Git Bash 终端启动开发版本：
+另开终端进入 `packages/vscode`，在 Windows 运行 `scripts\code.bat`，在 macOS 或 Linux 运行 `./scripts/code.sh`。修改源码后由 watch 增量编译。调试目标扩展从其自己的仓库启动，并将 VSCodemo 配置为 Extension Development Host。
+
+## 测试与构建
 
 ```bash
-cd vscode
-./scripts/code.bat
+pnpm test
+pnpm docs:build
+pnpm build
+pnpm build:assets
 ```
 
-随后在目标扩展仓库中使用扩展调试配置，将 Extension Development Host 指向这个已应用
-Ribbon 补丁的 `vscode` 检出或 VSCodemo 构建产物。
-
-## 发行构建
-
-```bash
-bash scripts/build.sh
-bash scripts/build.sh --assets
-```
-
-生成 changelog、创建 tag 并触发 GitHub Actions 发布构建：
-
-```bash
-bash scripts/release.sh
-```
-
-版本仍由 `upstream.lock.json` 唯一锁定；升级使用：
-
-```bash
-bash scripts/upgrade.sh <vscodium-release>
-```
-
-详细的 Ribbon contribution 格式见[扩展贡献 Ribbon](docs/guide/ribbon-contribution.md)。
+Windows 使用 Git Bash 运行构建脚本。工具链要求、Ribbon 测试入口和发布办法见[开发指南](docs/guide/index.md)。扩展声明示例见[Ribbon 贡献指南](docs/guide/ribbon-contribution.md)。
