@@ -560,16 +560,26 @@ function prepareCopilotRipgrepShimTaskREH(platform: string, arch: string, destin
 			const serverTaskCI = task.define(`vscode-${type}${dashed(platform)}${dashed(arch)}${dashed(minified)}-ci`, task.series(...packageTasks));
 			task.task(serverTaskCI);
 
-			const serverTask = task.define(`vscode-${type}${dashed(platform)}${dashed(arch)}${dashed(minified)}`, task.series(
+			const prepackTask = task.define(`vscode-${type}${dashed(minified)}-prepack`, task.series(
 				copyCodiconsTask,
 				compileApiProposalNamesTask,
 				cleanExtensionsBuildTask,
 				compileNonNativeExtensionsBuildTask,
 				compileCopilotExtensionBuildTask,
 				compileExtensionMediaBuildTask,
+			));
+			task.task(prepackTask);
+
+			const packingTask = task.define(`vscode-${type}${dashed(platform)}${dashed(arch)}${dashed(minified)}-packing`, task.series(
 				writeISODate('out-build'),
 				minified ? esbuildBundleMinTask : esbuildBundleTask,
 				serverTaskCI
+			));
+			task.task(packingTask);
+
+			const serverTask = task.define(`vscode-${type}${dashed(platform)}${dashed(arch)}${dashed(minified)}`, task.series(
+				prepackTask,
+				packingTask,
 			));
 			task.task(serverTask);
 		});
