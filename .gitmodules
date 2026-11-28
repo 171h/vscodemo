@@ -1,0 +1,3 @@
+[submodule "cloudsolve"]
+	path = packages/cloudsolve
+	url = https://github.com/171h/cloudsolve.git
