@@ -58,6 +58,7 @@
 		}
 	],
 	"defaultChatAgent": {
+		"enabled": false,
 		"extensionId": "GitHub.copilot",
 		"chatExtensionId": "GitHub.copilot-chat",
 		"chatExtensionOutputId": "GitHub.copilot-chat.GitHub Copilot Chat.log",

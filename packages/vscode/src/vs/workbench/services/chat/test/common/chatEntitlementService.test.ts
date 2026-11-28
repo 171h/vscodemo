@@ -5,7 +5,43 @@
 
 import assert from 'assert';
 import { ensureNoDisposablesAreLeakedInTestSuite } from '../../../../../base/test/common/utils.js';
-import { ChatEntitlement, chatRequiresSetup, IChatSetupRequirement } from '../../common/chatEntitlementService.js';
+import { IConfigurationService } from '../../../../../platform/configuration/common/configuration.js';
+import { TestConfigurationService } from '../../../../../platform/configuration/test/common/testConfigurationService.js';
+import { ContextKeyService } from '../../../../../platform/contextkey/browser/contextKeyService.js';
+import { IContextKeyService } from '../../../../../platform/contextkey/common/contextkey.js';
+import { TestInstantiationService } from '../../../../../platform/instantiation/test/common/instantiationServiceMock.js';
+import { ILogService, NullLogService } from '../../../../../platform/log/common/log.js';
+import { IProductService } from '../../../../../platform/product/common/productService.js';
+import { InMemoryStorageService, IStorageService } from '../../../../../platform/storage/common/storage.js';
+import { ITelemetryService } from '../../../../../platform/telemetry/common/telemetry.js';
+import { NullTelemetryService } from '../../../../../platform/telemetry/common/telemetryUtils.js';
+import { TestProductService } from '../../../../test/common/workbenchTestServices.js';
+import { IWorkbenchEnvironmentService } from '../../../environment/common/environmentService.js';
+import { ChatEntitlement, ChatEntitlementService, chatRequiresSetup, IChatSetupRequirement } from '../../common/chatEntitlementService.js';
+
+suite('ChatEntitlementService', () => {
+	const disposables = ensureNoDisposablesAreLeakedInTestSuite();
+
+	test('hides setup and skips entitlements when the product disables the default chat agent', () => {
+		const instantiationService = disposables.add(new TestInstantiationService());
+		const configurationService = new TestConfigurationService();
+		instantiationService.stub(IConfigurationService, configurationService);
+		instantiationService.stub(IContextKeyService, disposables.add(new ContextKeyService(configurationService)));
+		instantiationService.stub(IProductService, {
+			...TestProductService,
+			defaultChatAgent: { ...TestProductService.defaultChatAgent, enabled: false },
+		});
+		instantiationService.stub(IWorkbenchEnvironmentService, { remoteAuthority: 'test-remote' });
+		instantiationService.stub(ITelemetryService, NullTelemetryService);
+		instantiationService.stub(ILogService, new NullLogService());
+		instantiationService.stub(IStorageService, disposables.add(new InMemoryStorageService()));
+
+		const service = disposables.add(instantiationService.createInstance(ChatEntitlementService));
+		assert.strictEqual(service.sentiment.hidden, true);
+		assert.strictEqual(service.context, undefined);
+		assert.strictEqual(service.requests, undefined);
+	});
+});
 
 suite('chatRequiresSetup', () => {
 

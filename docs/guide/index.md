@@ -25,7 +25,7 @@ Node.js 以 `packages/vscode/.nvmrc` 为准，pnpm 版本记录在根 `package.j
 
 VSCodemo 的默认扩展集面向 ext-engineer 的客户端宿主。扩展目录保留主题与图标、Markdown 编辑和预览（含公式和 Mermaid）、JSON/JSONC 校验与配置编辑，以及日志、差异和搜索结果显示。HTML、CSS、JavaScript、TypeScript 和 XML 保留语法定义，供 Markdown 和 VS Code API 测试使用。扩展开发宿主调试使用随产品声明的 JavaScript 调试器。
 
-显示语言通过命令面板的 `Configure Display Language` 安装或切换。语言包由扩展市场提供。API 测试扩展和远程测试解析器保留在源码树，供测试运行器使用。
+显示语言通过命令面板的 `Configure Display Language` 安装或切换。语言包由扩展市场提供。API 测试扩展和远程测试解析器保留在源码树，供测试运行器使用。客户端宿主停用依赖 GitHub 认证扩展的默认聊天登录。
 
 ## 测试
 

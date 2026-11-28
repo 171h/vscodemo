@@ -430,6 +430,7 @@ export interface IAiGeneratedWorkspaceTrust {
 }
 
 export interface IDefaultChatAgent {
+	readonly enabled?: boolean;
 	readonly extensionId: string;
 	readonly chatExtensionId: string;
 

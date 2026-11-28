@@ -627,8 +627,15 @@ export class SessionsSetUpService extends Disposable implements ISessionsSetUpSe
 		@IUserDataProfilesService private readonly userDataProfilesService: IUserDataProfilesService,
 		@IChatEntitlementService private readonly chatEntitlementService: IChatEntitlementService,
 		@ILogService private readonly logService: ILogService,
+		@IProductService productService: IProductService,
 	) {
 		super();
+
+		if (productService.defaultChatAgent?.enabled === false) {
+			this._initPromise = Promise.resolve();
+			this._welcomeDoneDeferred.complete();
+			return;
+		}
 
 		this._initPromise = this.initialize();
 

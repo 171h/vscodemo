@@ -37,6 +37,22 @@ import { IManagedSettingsResponse } from '../../browser/managedSettings.js';
 import { TestProductService } from '../../../../test/common/workbenchTestServices.js';
 import { AccountPolicyGateState, AccountPolicyService } from '../../../policies/common/accountPolicyService.js';
 
+const productWithDefaultChatAgent = { ...TestProductService, defaultChatAgent: { ...TestProductService.defaultChatAgent, enabled: true } };
+
+suite('DefaultAccountService', () => {
+	const disposables = ensureNoDisposablesAreLeakedInTestSuite();
+
+	test('resolves account requests when the default chat agent is disabled', async () => {
+		const service = disposables.add(new DefaultAccountService({
+			...TestProductService,
+			defaultChatAgent: { ...TestProductService.defaultChatAgent, enabled: false },
+		}));
+		assert.strictEqual(await service.getDefaultAccount(), null);
+		assert.strictEqual(await service.signIn(), null);
+		assert.strictEqual(await service.refresh(), null);
+	});
+});
+
 suite('DefaultAccountProvider', () => {
 
 	const disposables = ensureNoDisposablesAreLeakedInTestSuite();
@@ -608,7 +624,7 @@ suite('DefaultAccountProvider', () => {
 		);
 
 		await provider.refresh({ forceRefresh: true });
-		const accountService = disposables.add(new DefaultAccountService(TestProductService));
+		const accountService = disposables.add(new DefaultAccountService(productWithDefaultChatAgent));
 		accountService.setDefaultAccountProvider(provider);
 		await accountService.refresh();
 		const gateService = disposables.add(new AccountPolicyService(new NullLogService(), accountService));
@@ -950,7 +966,7 @@ suite('DefaultAccountProvider', () => {
 				throw new Error(`Unexpected request: ${options.callSite}`);
 			});
 			const provider = await createProvider(requestService, {}, {}, undefined, { getSessions: async () => sessions });
-			const accountService = disposables.add(new DefaultAccountService(TestProductService));
+			const accountService = disposables.add(new DefaultAccountService(productWithDefaultChatAgent));
 			accountService.setDefaultAccountProvider(provider);
 			await accountService.refresh();
 			const gateService = disposables.add(new AccountPolicyService(new NullLogService(), accountService));
