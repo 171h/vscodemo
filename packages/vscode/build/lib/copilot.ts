@@ -79,6 +79,9 @@ function toNodePlatformArch(platform: string, arch: string): { nodePlatform: str
 	if (arch === 'armhf') {
 		// VS Code build uses 'armhf'; Node reports process.arch === 'arm'
 		nodeArch = 'arm';
+	} else if (arch === 'ppc64le') {
+		// VS Code build uses 'ppc64le'; Node reports process.arch === 'ppc64'
+		nodeArch = 'ppc64';
 	} else if (arch === 'alpine') {
 		// Legacy: { platform: 'linux', arch: 'alpine' } means alpine-x64
 		nodePlatform = 'linux';

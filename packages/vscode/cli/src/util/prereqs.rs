@@ -81,6 +81,8 @@ impl PreReqChecker {
 					Platform::LinuxX64
 				} else if cfg!(target_arch = "arm") {
 					Platform::LinuxARM32
+				} else if cfg!(target_arch = "powerpc64") {
+					Platform::LinuxPPC64LE
 				} else {
 					Platform::LinuxARM64
 				});
@@ -205,6 +207,8 @@ async fn check_glibcxx_version() -> Result<bool, String> {
 	let mut libstdc_path: Option<String> = None;
 
 	#[cfg(any(target_arch = "x86_64", target_arch = "aarch64"))]
+	const DEFAULT_LIB_PATH: &str = "/usr/lib64/libstdc++.so.6";
+	#[cfg(target_arch = "powerpc64")]
 	const DEFAULT_LIB_PATH: &str = "/usr/lib64/libstdc++.so.6";
 	#[cfg(any(target_arch = "x86", target_arch = "arm"))]
 	const DEFAULT_LIB_PATH: &str = "/usr/lib/libstdc++.so.6";
