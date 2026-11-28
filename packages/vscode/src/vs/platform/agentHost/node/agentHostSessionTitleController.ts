@@ -3,8 +3,8 @@
  *  Licensed under the MIT License. See License.txt in the project root for license information.
  *--------------------------------------------------------------------------------------------*/
 
-import { CancellationToken, CancellationTokenSource } from '../../../base/common/cancellation.js';
-import { Disposable, DisposableStore } from '../../../base/common/lifecycle.js';
+import { CancellationTokenSource } from '../../../base/common/cancellation.js';
+import { Disposable } from '../../../base/common/lifecycle.js';
 import { URI } from '../../../base/common/uri.js';
 import { isObject } from '../../../base/common/types.js';
 import { createDecorator } from '../../instantiation/common/instantiation.js';
@@ -14,28 +14,17 @@ import { AgentHostTitleGenerationStrategies, type AgentHostTitleGenerationStrate
 import { ISessionDataService } from '../common/sessionDataService.js';
 import { SessionServerToolName } from '../common/serverToolNames.js';
 import { ActionType } from '../common/state/sessionActions.js';
-import { isAhpChatChannel, TurnState, type ModelSelection, type Turn, type URI as ProtocolURI } from '../common/state/sessionState.js';
-import { buildConversationContext, renderResponseMarkdown, truncateMiddle } from '../common/agentHostConversationContext.js';
+import { isAhpChatChannel, type ModelSelection, type Turn, type URI as ProtocolURI } from '../common/state/sessionState.js';
+import { buildConversationContext, truncateMiddle } from '../common/agentHostConversationContext.js';
 import { AgentHostStateManager } from './agentHostStateManager.js';
 import { IAgentHostChatOwnershipService } from './agentHostChatOwnershipService.js';
 import type { IAgentHostPeerChatPersistenceService } from './agentHostPeerChatStore.js';
 import type { IAgentHostGitHubService } from './agentHostGitHubService.js';
-import { type ICopilotUtilityChatMessage } from './shared/copilotApiService.js';
-import { AgentHostUtilityModelUnavailableError, type IAgentHostUtilityModelContext, type IAgentHostUtilityModelService } from './agentHostUtilityModelService.js';
+import { type IAgentHostUtilityModelService } from './agentHostUtilityModelService.js';
 import { AGENT_HOST_TITLE_SOURCE_AGENT, AGENT_HOST_TITLE_SOURCE_AUTO, AGENT_HOST_TITLE_SOURCE_USER, customChatTitleMetadataKey, customChatTitleSourceMetadataKey, SESSION_CUSTOM_TITLE_KEY, SESSION_CUSTOM_TITLE_SOURCE_KEY } from './shared/persistSessionMetadata.js';
 
 const MAX_TITLE_LENGTH = 200;
 const MAX_ACTIVE_AGENT_FALLBACK_TITLE_LENGTH = 40;
-const MAX_TITLE_TOKENS = 32;
-const GITHUB_CONTEXT_REQUEST_TIMEOUT = 5_000;
-const MAX_GITHUB_CONTEXT_BODY_CHARS = 4_000;
-const MAX_GITHUB_CONTEXT_REFERENCES = 10;
-const MAX_TRAILING_HAN_SUFFIX_CODE_UNITS = 6;
-const MIN_LATIN_LETTERS_BEFORE_HAN_SUFFIX = 4;
-const MIN_LATIN_LETTER_RATIO = 0.8;
-const HAN_CHARACTER = /\p{sc=Han}/u;
-const TRAILING_HAN_SUFFIX = /(?<!\p{sc=Han})\p{sc=Han}{2,3}$/u;
-const GITHUB_ISSUE_OR_PULL_REQUEST_URL_PATTERN = /\bhttps?:\/\/(?<host>[\w.-]+)\/(?<owner>[\w.-]+)\/(?<repo>[\w.-]+)\/(?<kind>issues|pull)\/(?<number>\d+)\b/gi;
 const CHAT_RENAME_REMINDER = 'Reminder: This chat currently has an auto-generated or placeholder title. If the user references an issue or PR, fetch it first. Please give the chat a short, descriptive title based on the user\'s intent by calling `rename_chat` with `automatic: true`, silently and without a preamble. Do not spend a separate step on renaming: make the `rename_chat` call in the same message as your reply or your other tool calls, never before them. The user must not know that you are renaming. Do not skip it.';
 const TITLE_GENERATION_STRATEGY_KEY = 'titleGenerationStrategy';
 const DEFERRED_TITLE_SEED_KEY = 'deferredTitleSeed';
@@ -71,40 +60,6 @@ interface IDeferredTitleSeed {
  * the prompt scaffolding.
  */
 const MAX_TITLE_CONTEXT_CHARS = 20000;
-
-/**
- * Slice of {@link MAX_TITLE_CONTEXT_CHARS} always available to GitHub context,
- * so a referenced issue title survives even a budget-filling conversation.
- */
-const MIN_GITHUB_CONTEXT_CHARS = 4_000;
-
-type GitHubReferenceKind = 'issue' | 'pull request';
-
-interface IGitHubReference {
-	readonly owner: string;
-	readonly repo: string;
-	readonly number: number;
-	readonly kind: GitHubReferenceKind;
-}
-
-interface IGitHubReferenceContext {
-	readonly reference: IGitHubReference;
-	readonly value: { readonly title: string; readonly body: string };
-}
-
-/** Everything the utility model is told about when asked for a title. */
-interface ITitlePromptContext {
-	/** The request or conversation to title. */
-	readonly content: string;
-	/** Whether {@link content} is a whole conversation rather than a single request. */
-	readonly isConversation: boolean;
-	/** Text scanned for GitHub links to enrich {@link content} with, or `undefined` to skip enrichment. */
-	readonly gitHubReferenceSource?: string;
-	/** The title in place already, offered to the model as the incumbent. */
-	readonly currentTitle?: string;
-	/** The session and chat whose selected model determines the utility model. */
-	readonly modelContext: IAgentHostUtilityModelContext;
-}
 
 export interface IAgentHostSessionTitleControllerOptions {
 	readonly sessionDataService: ISessionDataService;
@@ -187,45 +142,6 @@ export class AgentHostSessionTitleController extends Disposable implements IAgen
 	}
 
 	seedTitleFromFirstMessage(channel: ProtocolURI, userPrompt: string, chatChannel?: ProtocolURI, model?: ModelSelection): void {
-		if (this._isEphemeralSession(channel)) {
-			return;
-		}
-		const strategy = this.getAutomaticTitleGenerationStrategy(channel);
-		const fallbackTitle = strategy !== 'utility'
-			? this._normalizeActiveAgentFallbackTitle(userPrompt)
-			: this._normalizeTitle(userPrompt);
-		if (!fallbackTitle) {
-			return;
-		}
-
-		const independentChat = this._independentChatChannel(channel, chatChannel);
-		const key = independentChat ?? channel;
-		const state = independentChat ? this._stateManager.getChatState(independentChat) : this._stateManager.getSessionState(channel);
-		if (!state || !this._canSeedFirstMessageTitle(key, state.turns.length, state.title)) {
-			return;
-		}
-		const replacesProvisionalTitle = this._provisionalTitles.has(key);
-		this._provisionalTitles.delete(key);
-		this._applySeedTitle(channel, independentChat, fallbackTitle);
-		if (strategy !== 'utility') {
-			this.markTitleAuto(channel, independentChat, fallbackTitle);
-			if (isDeferredTitleGenerationStrategy(strategy)) {
-				this._deferredFirstTurnIndices.set(key, state.turns.length);
-				this._persistDeferredTitleSeed(channel, independentChat, { title: fallbackTitle, turnIndex: state.turns.length });
-			}
-			return;
-		}
-		if (replacesProvisionalTitle) {
-			this._persistAutoTitle(channel, independentChat, fallbackTitle);
-		}
-		this._generateTitleSoon(
-			key,
-			{ content: userPrompt, isConversation: false, gitHubReferenceSource: userPrompt, modelContext: { session: channel, chat: chatChannel, model } },
-			fallbackTitle,
-			title => this._applySeedTitle(channel, independentChat, title),
-			() => this._currentSeedTitle(channel, independentChat) === this._lastAppliedTitle.get(key),
-			title => this._persistAutoTitle(channel, independentChat, title),
-		);
 	}
 
 	/** Seeds and persists a provisional title suggested by a locally handled command. */
@@ -252,27 +168,6 @@ export class AgentHostSessionTitleController extends Disposable implements IAgen
 	/** Trims, collapses whitespace, and length-caps a candidate title. */
 	private _normalizeTitle(text: string, maxLength = MAX_TITLE_LENGTH): string {
 		return Array.from(text.trim().replace(/\s+/g, ' ')).slice(0, maxLength).join('').trim();
-	}
-
-	private _normalizeActiveAgentFallbackTitle(text: string): string {
-		const normalized = text.trim().replace(/\s+/g, ' ');
-		const characters = Array.from(normalized);
-		if (characters.length <= MAX_ACTIVE_AGENT_FALLBACK_TITLE_LENGTH) {
-			return normalized;
-		}
-		const limited = characters.slice(0, MAX_ACTIVE_AGENT_FALLBACK_TITLE_LENGTH).join('');
-		if (!limited.includes(' ')) {
-			return `${Array.from(limited).slice(0, MAX_ACTIVE_AGENT_FALLBACK_TITLE_LENGTH - 3).join('')}...`;
-		}
-		const remaining = characters.slice(MAX_ACTIVE_AGENT_FALLBACK_TITLE_LENGTH).join('');
-		const nextWordBoundary = remaining.indexOf(' ');
-		const completedWord = nextWordBoundary >= 0 ? remaining.slice(0, nextWordBoundary) : remaining;
-		if (Array.from(completedWord).length > MAX_ACTIVE_AGENT_FALLBACK_TITLE_LENGTH) {
-			return `${Array.from(limited).slice(0, MAX_ACTIVE_AGENT_FALLBACK_TITLE_LENGTH - 3).join('')}...`;
-		}
-		return nextWordBoundary >= 0
-			? `${limited}${completedWord}...`
-			: normalized;
 	}
 
 	/**
@@ -346,19 +241,6 @@ export class AgentHostSessionTitleController extends Disposable implements IAgen
 	}
 
 	/**
-	 * Whether {@link seedTitleFromFirstMessage} may (re)title `key`: true for a
-	 * fresh, untitled target (its first message) or when its title is a
-	 * provisional placeholder we applied and no one has changed it since — the
-	 * first real request supersedes the placeholder.
-	 */
-	private _canSeedFirstMessageTitle(key: ProtocolURI, turnsLength: number, currentTitle: string | undefined): boolean {
-		if (turnsLength === 0 && !currentTitle) {
-			return true;
-		}
-		return this._provisionalTitles.has(key) && !!currentTitle && currentTitle === this._lastAppliedTitle.get(key);
-	}
-
-	/**
 	 * Whether {@link seedProvisionalTitle} may (re)title `key`: true when it is
 	 * untitled (the first message carried a suggestion) or when its title is a
 	 * provisional placeholder we applied and no one has changed it since —
@@ -374,69 +256,6 @@ export class AgentHostSessionTitleController extends Disposable implements IAgen
 
 	/** Refines the seed from the first response without awaiting utility work or overwriting an explicit rename. */
 	refineTitleFromFirstTurn(channel: ProtocolURI, chatChannel?: ProtocolURI, successful = true): void {
-		if (this._isEphemeralSession(channel)) {
-			return;
-		}
-		const strategy = this.getAutomaticTitleGenerationStrategy(channel);
-		if (strategy === 'activeAgent') {
-			return;
-		}
-		let independentChat = this._independentChatChannel(channel, chatChannel ?? this._chatOwnership.getDefaultChat(channel));
-		// Adding the first peer snapshots the session-backed title onto its now-independent default chat.
-		if (independentChat && this._chatOwnership.isDefaultChat(channel, independentChat) && !this._lastAppliedTitle.has(independentChat) && !this._renamedTitles.has(channel)) {
-			const seed = this._lastAppliedTitle.get(channel);
-			if (seed !== undefined && this._stateManager.getChatState(independentChat)?.title === seed) {
-				this._lastAppliedTitle.set(independentChat, seed);
-				this._deferredFirstTurnIndices.set(independentChat, this._deferredFirstTurnIndices.get(channel) ?? 0);
-				if (this._deferredRefinementStarted.has(channel)) {
-					this._deferredRefinementStarted.add(independentChat);
-				}
-			}
-		}
-		const key = independentChat ?? channel;
-		const deferred = isDeferredTitleGenerationStrategy(strategy);
-		if (this._renamedTitles.has(key) || (deferred && this._deferredRefinementStarted.has(key))) {
-			return;
-		}
-		const state = independentChat ? this._stateManager.getChatState(independentChat) : this._stateManager.getSessionState(channel);
-		const inheritedTurnCount = this._deferredFirstTurnIndices.get(key) ?? 0;
-		if (!state || state.turns.length !== inheritedTurnCount + 1) {
-			return;
-		}
-		const lastApplied = this._lastAppliedTitle.get(key);
-		if (lastApplied === undefined || state.title !== lastApplied) {
-			return;
-		}
-		const turn = state.turns[inheritedTurnCount];
-		const forkContext = this._forkTitleContexts.get(key);
-		if (deferred) {
-			this._deferredRefinementStarted.add(key);
-			this._clearDeferredTitleSeed(channel, independentChat);
-			this._forkTitleContexts.delete(key);
-		}
-		if (!successful || turn.state !== TurnState.Complete) {
-			return;
-		}
-		const context = this._buildFirstTurnContext(turn, forkContext);
-		if (!context) {
-			return;
-		}
-		this._generateTitleSoon(
-			key,
-			{ content: context, isConversation: true, gitHubReferenceSource: turn.message.text, currentTitle: lastApplied, modelContext: { session: channel, chat: chatChannel } },
-			lastApplied,
-			title => this._applySeedTitle(channel, independentChat, title),
-			() => {
-				independentChat = this._independentChatChannel(channel, chatChannel ?? this._chatOwnership.getDefaultChat(channel));
-				const currentKey = independentChat ?? channel;
-				if (deferred) {
-					this._deferredRefinementStarted.add(currentKey);
-				}
-				return !this._renamedTitles.has(key) && !this._renamedTitles.has(currentKey)
-					&& this._currentSeedTitle(channel, independentChat) === lastApplied;
-			},
-			title => this._persistAutoTitle(channel, independentChat, title),
-		);
 	}
 
 	/** Titles a fork from bounded inherited context in utility mode; deferred mode waits for its first new response. */
@@ -479,32 +298,11 @@ export class AgentHostSessionTitleController extends Disposable implements IAgen
 			const key = chatChannel;
 			this._lastAppliedTitle.set(key, fallbackTitle);
 			this._persistAutoTitleSource(channel, key);
-			const apply = (title: string) => this._applyTitle(key, title, t => this._stateManager.updateChatTitle(channel, key, t));
-			this._generateTitleSoon(
-				key,
-				{ content: context, isConversation: true, modelContext: { session: channel, chat: chatChannel } },
-				fallbackTitle,
-				apply,
-				() => this._stateManager.getChatState(key)?.title === this._lastAppliedTitle.get(key),
-				title => this._persistAutoTitle(channel, key, title),
-			);
 			return;
 		}
 
 		this._lastAppliedTitle.set(channel, fallbackTitle);
 		this._persistAutoTitleSource(channel, undefined);
-		const apply = (title: string) => this._applyTitle(channel, title, t => this._stateManager.dispatchServerAction(channel, {
-			type: ActionType.SessionTitleChanged,
-			title: t,
-		}));
-		this._generateTitleSoon(
-			channel,
-			{ content: context, isConversation: true, modelContext: { session: channel, chat: chatChannel } },
-			fallbackTitle,
-			apply,
-			() => this._stateManager.getSessionState(channel)?.title === this._lastAppliedTitle.get(channel),
-			title => this._persistAutoTitle(channel, undefined, title),
-		);
 	}
 
 	private _applyTitle(key: ProtocolURI, title: string, dispatch: (title: string) => void): void {
@@ -529,27 +327,9 @@ export class AgentHostSessionTitleController extends Disposable implements IAgen
 	 * Unlike the other entry points this awaits generation, so the caller's
 	 * deferred-work lane stays serialized against it.
 	 */
-	async generateExternalSessionTitle(session: ProtocolURI, userPrompt: string): Promise<void> {
+	async generateExternalSessionTitle(session: ProtocolURI, _userPrompt: string): Promise<void> {
 		if (this._isEphemeralSession(session) || await this._readPersistedTitleMetadata(session, SESSION_CUSTOM_TITLE_KEY)) {
 			return;
-		}
-		await this._startTitleGeneration(
-			session,
-			{ content: userPrompt, isConversation: false, gitHubReferenceSource: userPrompt, modelContext: { session } },
-			'',
-			title => this._applyExternalSessionTitle(session, title),
-			() => true,
-			title => this._options.persistSurfacedSessionTitle
-				? this._options.persistSurfacedSessionTitle(session, title)
-				: this._persistAutoTitle(session, undefined, title),
-		);
-	}
-
-	private _applyExternalSessionTitle(session: ProtocolURI, title: string): void {
-		if (this._stateManager.getSessionState(session)) {
-			this._applySeedTitle(session, undefined, title);
-		} else {
-			this._applyTitle(session, title, t => this._stateManager.updateSurfacedSessionTitle(session, t));
 		}
 	}
 
@@ -685,325 +465,6 @@ export class AgentHostSessionTitleController extends Disposable implements IAgen
 		if (count > 0) {
 			this._titleReviewReminderCounts.set(key, count);
 		}
-	}
-
-	private _generateTitleSoon(
-		key: ProtocolURI,
-		prompt: ITitlePromptContext,
-		fallbackTitle: string,
-		apply: (title: string) => void,
-		currentTitleMatchesFallback: () => boolean,
-		persist: (title: string) => void | Promise<void>,
-	): void {
-		void this._startTitleGeneration(key, prompt, fallbackTitle, apply, currentTitleMatchesFallback, persist);
-	}
-
-	/** Starts generation and resolves once the title has been applied and persisted. */
-	private _startTitleGeneration(
-		key: ProtocolURI,
-		prompt: ITitlePromptContext,
-		fallbackTitle: string,
-		apply: (title: string) => void,
-		currentTitleMatchesFallback: () => boolean,
-		persist: (title: string) => void | Promise<void>,
-	): Promise<void> {
-		this._cancelTitleGeneration(key);
-		const source = new CancellationTokenSource();
-		this._titleGenerationCancellationSources.set(key, source);
-		return this._generateTitle(key, prompt, fallbackTitle, apply, currentTitleMatchesFallback, persist, source.token).catch(err => {
-			if (!source.token.isCancellationRequested) {
-				this._logService.warn(`[AgentHostSessionTitleController] Failed to apply generated title for ${key}`, err);
-			}
-		}).finally(() => {
-			if (this._titleGenerationCancellationSources.get(key) === source) {
-				this._titleGenerationCancellationSources.delete(key);
-				source.dispose();
-			}
-		});
-	}
-
-	private async _generateTitle(
-		key: ProtocolURI,
-		prompt: ITitlePromptContext,
-		fallbackTitle: string,
-		apply: (title: string) => void,
-		currentTitleMatchesFallback: () => boolean,
-		persist: (title: string) => void | Promise<void>,
-		token: CancellationToken,
-	): Promise<void> {
-		const generatedTitle = await this._generateTitleFromPrompt(prompt, token);
-		if (token.isCancellationRequested || !generatedTitle) {
-			return;
-		}
-
-		if (!currentTitleMatchesFallback()) {
-			return;
-		}
-
-		if (generatedTitle !== fallbackTitle) {
-			apply(generatedTitle);
-		}
-		await persist(generatedTitle);
-	}
-
-	private async _generateTitleFromPrompt(prompt: ITitlePromptContext, token: CancellationToken): Promise<string | undefined> {
-		if (token.isCancellationRequested) {
-			return undefined;
-		}
-
-		const utilityModelService = this._options.utilityModelService;
-		if (!utilityModelService) {
-			return undefined;
-		}
-
-		const abortController = new AbortController();
-		const cancellationListener = token.onCancellationRequested(() => abortController.abort());
-		try {
-			const titlePromptContent = prompt.gitHubReferenceSource === undefined
-				? prompt.content
-				: await this._appendGitHubContext(prompt.content, prompt.gitHubReferenceSource, abortController.signal, token, prompt.modelContext);
-			if (token.isCancellationRequested) {
-				return undefined;
-			}
-			const rawTitle = await utilityModelService.chatCompletion(prompt.modelContext, {
-				messages: this._buildTitlePrompt(titlePromptContent, prompt),
-				maxTokens: MAX_TITLE_TOKENS,
-			}, {
-				signal: abortController.signal,
-			});
-			return this._cleanTitle(rawTitle, titlePromptContent);
-		} catch (err) {
-			if (token.isCancellationRequested) {
-				return undefined;
-			}
-			if (err instanceof AgentHostUtilityModelUnavailableError) {
-				this._logService.trace(`[AgentHostSessionTitleController] Skipping title generation: ${err.message}`);
-				return undefined;
-			}
-			this._logService.warn('[AgentHostSessionTitleController] Failed to generate session title', err);
-			return undefined;
-		} finally {
-			cancellationListener.dispose();
-		}
-	}
-
-	/**
-	 * Appends the GitHub issue / pull requests linked from `referenceSource` to
-	 * `promptContent`, keeping the combined text within
-	 * {@link MAX_TITLE_CONTEXT_CHARS}. Enrichment is guaranteed
-	 * {@link MIN_GITHUB_CONTEXT_CHARS}; whatever it leaves over bounds
-	 * `promptContent`, whose middle is dropped so the request at its head and
-	 * the response tail both survive.
-	 */
-	private async _appendGitHubContext(promptContent: string, referenceSource: string, cancellationSignal: AbortSignal, token: CancellationToken, context: IAgentHostUtilityModelContext): Promise<string> {
-		const references = this._parseGitHubReferences(referenceSource);
-		const githubToken = this._options.getGitHubToken?.(context.session, context.chat, context.credentialSource);
-		const gitHubService = this._options.gitHubService;
-		if (references.length === 0 || !githubToken || !gitHubService) {
-			return promptContent;
-		}
-
-		const signal = AbortSignal.any([cancellationSignal, AbortSignal.timeout(this._options.gitHubContextRequestTimeout ?? GITHUB_CONTEXT_REQUEST_TIMEOUT)]);
-		const store = new DisposableStore();
-		try {
-			const client = store.add(gitHubService.acquireRepositoryApiClient(signal, context.credentialSource, context.chat ?? context.session));
-			const contexts = await Promise.all(references.map(async reference => {
-				try {
-					const issue = await client.issues.get({ owner: reference.owner, name: reference.repo }, reference.number, signal, {
-						caller: 'agentHost.sessionTitle',
-						priority: 'background',
-					});
-					if (issue.body === undefined) {
-						return undefined;
-					}
-					return { reference, value: { title: issue.title, body: issue.body ?? '' } };
-				} catch (error) {
-					if (!token.isCancellationRequested) {
-						this._logService.warn(`[AgentHostSessionTitleController] Failed to fetch GitHub ${reference.kind} ${reference.owner}/${reference.repo}#${reference.number}`, error);
-					}
-					return undefined;
-				}
-			}));
-			const successfulContexts = contexts.filter(context => context !== undefined);
-			if (successfulContexts.length === 0) {
-				return promptContent;
-			}
-			const separator = '\n\n';
-			const gitHubBudget = Math.max(MIN_GITHUB_CONTEXT_CHARS, MAX_TITLE_CONTEXT_CHARS - promptContent.length - separator.length);
-			const gitHubContext = this._formatGitHubContexts(successfulContexts, gitHubBudget);
-			const contentBudget = Math.max(0, MAX_TITLE_CONTEXT_CHARS - gitHubContext.length - separator.length);
-			const content = promptContent.length > contentBudget ? truncateMiddle(promptContent, contentBudget) : promptContent;
-			return `${content}${separator}${gitHubContext}`;
-		} catch (error) {
-			if (!token.isCancellationRequested) {
-				this._logService.warn('[AgentHostSessionTitleController] Failed to acquire GitHub context', error);
-			}
-			return promptContent;
-		} finally {
-			store.dispose();
-		}
-	}
-
-	private _parseGitHubReferences(text: string): IGitHubReference[] {
-		const references: IGitHubReference[] = [];
-		const seen = new Set<string>();
-		const configuredHost = this._normalizeGitHubHost(this._options.getGitHubHost?.() ?? 'github.com');
-		for (const match of text.matchAll(GITHUB_ISSUE_OR_PULL_REQUEST_URL_PATTERN)) {
-			const host = match.groups?.host;
-			const owner = match.groups?.owner;
-			const repo = match.groups?.repo;
-			const rawKind = match.groups?.kind;
-			const number = Number(match.groups?.number);
-			if (!host || this._normalizeGitHubHost(host) !== configuredHost || !owner || !repo || (rawKind !== 'issues' && rawKind !== 'pull') || !Number.isSafeInteger(number) || number <= 0) {
-				continue;
-			}
-			const kind: GitHubReferenceKind = rawKind === 'issues' ? 'issue' : 'pull request';
-			const key = `${owner.toLowerCase()}/${repo.toLowerCase()}/${kind}/${number}`;
-			if (seen.has(key)) {
-				continue;
-			}
-			seen.add(key);
-			references.push({ owner, repo, number, kind });
-			if (references.length === MAX_GITHUB_CONTEXT_REFERENCES) {
-				break;
-			}
-		}
-		return references;
-	}
-
-	private _normalizeGitHubHost(host: string): string {
-		const normalizedHost = host.toLowerCase();
-		return normalizedHost === 'www.github.com' ? 'github.com' : normalizedHost;
-	}
-
-	private _formatGitHubContexts(contexts: readonly IGitHubReferenceContext[], budget: number): string {
-		const heading = 'GitHub issue and pull request context:\n\n';
-		const fixedLength = heading.length + contexts.reduce((length, context, index) => {
-			return length + this._formatGitHubContext(context.reference, context.value, '').length + (index === 0 ? 0 : 2);
-		}, 0);
-		let remainingBodyBudget = Math.max(0, budget - fixedLength);
-		const sections = contexts.map((context, index) => {
-			const bodyBudget = Math.min(
-				MAX_GITHUB_CONTEXT_BODY_CHARS,
-				Math.floor(remainingBodyBudget / (contexts.length - index)),
-			);
-			const body = truncateMiddle(context.value.body, bodyBudget);
-			remainingBodyBudget -= body.length;
-			return this._formatGitHubContext(context.reference, context.value, body);
-		});
-		return truncateMiddle(`${heading}${sections.join('\n\n')}`, budget);
-	}
-
-	private _formatGitHubContext(reference: IGitHubReference, value: IGitHubReferenceContext['value'], body: string): string {
-		return [
-			`GitHub ${reference.kind} ${reference.owner}/${reference.repo}#${reference.number}:`,
-			`The title of the ${reference.kind} is: ${value.title}`,
-			`The body of the ${reference.kind} is:`,
-			body,
-		].join('\n');
-	}
-
-	private _buildTitlePrompt(promptContent: string, prompt: ITitlePromptContext): ICopilotUtilityChatMessage[] {
-		const request = prompt.isConversation
-			? `Please write a brief title for the following conversation:\n\n${promptContent}`
-			: `Please write a brief title for the following request:\n\n${promptContent}`;
-		const currentTitle = prompt.currentTitle?.trim();
-		const userInstruction = currentTitle
-			? `${request}\n\nIts current title is: ${currentTitle}\nReply with that same title unless the text above supports a clearly more accurate one.`
-			: request;
-		return [
-			{
-				role: 'system',
-				content: [
-					'You are an expert in crafting ultra-compact titles for chatbot conversations.',
-					'You are presented with a chat request or conversation, and you reply with only a brief title that captures the main topic.',
-					'Write the title in sentence case, not title case.',
-					'Preserve product names, abbreviations, code symbols, and proper nouns.',
-					'Aim for 3-6 words. Prefer the shortest accurate title.',
-					'Drop articles like "a", "an", and "the" unless needed for clarity.',
-					'Drop filler and generic framing like "help with", "question about", "request for", or "issue with".',
-					'Never describe the chat itself as forked, branched, or continued — title only the underlying topic.',
-					'Prefer short, concrete synonyms and omit unnecessary words.',
-					'Do not wrap the title in quotes or add trailing punctuation.',
-				].join(' '),
-			},
-			{
-				role: 'user',
-				content: userInstruction,
-			},
-		];
-	}
-
-	private _cleanTitle(rawTitle: string, promptContent: string): string | undefined {
-		let title = rawTitle.trim();
-		const firstLine = title.split(/\r?\n/).map(line => line.trim()).find(line => line.length > 0);
-		title = firstLine ?? '';
-		if (title.startsWith('"') && title.endsWith('"') && title.length > 1) {
-			title = title.slice(1, -1).trim();
-		}
-		title = title.replace(/[.!?]+$/, '').trim();
-
-		if (!title || title.includes('can\'t assist with that')) {
-			return undefined;
-		}
-		title = title.slice(0, MAX_TITLE_LENGTH + MAX_TRAILING_HAN_SUFFIX_CODE_UNITS);
-		return this._stripUnexpectedTrailingHanSuffix(title, promptContent).slice(0, MAX_TITLE_LENGTH);
-	}
-
-	private _stripUnexpectedTrailingHanSuffix(title: string, promptContent: string): string {
-		if (HAN_CHARACTER.test(promptContent)) {
-			return title;
-		}
-
-		const suffix = TRAILING_HAN_SUFFIX.exec(title);
-		if (!suffix) {
-			return title;
-		}
-
-		const prefix = title.slice(0, suffix.index).trimEnd();
-		const letterCount = prefix.match(/\p{L}/gu)?.length ?? 0;
-		const latinLetterCount = prefix.match(/\p{sc=Latin}/gu)?.length ?? 0;
-		if (latinLetterCount < MIN_LATIN_LETTERS_BEFORE_HAN_SUFFIX || latinLetterCount / letterCount < MIN_LATIN_LETTER_RATIO) {
-			return title;
-		}
-
-		return prefix;
-	}
-
-	/**
-	 * Builds the first-turn context string for title refinement. The user's
-	 * request is always kept (truncated in the middle only if it alone exceeds
-	 * half the budget). Only normal text (markdown) response parts are
-	 * considered — tool calls, reasoning, and other parts are ignored. If the
-	 * combined text is over budget, the middle of the response is removed.
-	 *
-	 * @returns the context string, or `undefined` when the turn has no text
-	 * response worth refining from (the opening message already produced a
-	 * title in that case).
-	 */
-	private _buildFirstTurnContext(turn: Turn, forkContext?: { readonly sourceTitle?: string; readonly initialPrompt: string }): string | undefined {
-		const response = renderResponseMarkdown(turn.responseParts);
-		if (!response) {
-			return undefined;
-		}
-
-		const userBudget = Math.floor(MAX_TITLE_CONTEXT_CHARS / 2);
-		let userRequest = turn.message.text.trim();
-		if (userRequest.length > userBudget) {
-			userRequest = truncateMiddle(userRequest, userBudget);
-		}
-		const userBlock = `User request:\n${userRequest}`;
-		const responseLabel = '\n\nAgent response:\n';
-
-		const responseBudget = Math.max(0, MAX_TITLE_CONTEXT_CHARS - userBlock.length - responseLabel.length);
-		const trimmedResponse = response.length > responseBudget ? truncateMiddle(response, responseBudget) : response;
-
-		const firstTurnContext = trimmedResponse ? `${userBlock}${responseLabel}${trimmedResponse}` : userBlock;
-		if (!forkContext) {
-			return firstTurnContext;
-		}
-		const prefix = this._buildPromptForkContextPrefix(forkContext.sourceTitle, forkContext.initialPrompt);
-		return `${prefix}${truncateMiddle(firstTurnContext, Math.max(0, MAX_TITLE_CONTEXT_CHARS - prefix.length))}`;
 	}
 
 	/**

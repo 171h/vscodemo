@@ -17,7 +17,6 @@ import { IAgentPluginManager } from '../common/agentPluginManager.js';
 import { IDiffComputeService } from '../common/diffComputeService.js';
 import { IAgentEditAttributionService } from '../common/fileEditAttribution.js';
 import { IAgentHostGitService } from '../common/agentHostGitService.js';
-import { IAgentHostOTelService } from '../common/otel/agentHostOTelService.js';
 import { IAgentHostChangesetOperationService } from '../common/agentHostChangesetOperationService.js';
 import { IAgentHostChangesetService } from '../common/agentHostChangesetService.js';
 import { IAgentHostChangesetSubscriptionService } from '../common/agentHostChangesetSubscriptionService.js';
@@ -27,21 +26,14 @@ import { IAgentHostGitStateService } from '../common/agentHostGitStateService.js
 import { IAgentHostSessionStateStore } from '../common/agentHostSessionStateStore.js';
 import { IAgentHostReviewService } from '../common/agentHostReviewService.js';
 import { IAgentHostSubscriptionService } from '../common/agentHostSubscriptionService.js';
-import { CopilotApiService, ICopilotApiService } from './shared/copilotApiService.js';
 import { AgentHostUtilityModelService, IAgentHostUtilityModelService } from './agentHostUtilityModelService.js';
 import { AgentHostFileMonitorService, IAgentHostFileMonitorService } from './agentHostFileMonitorService.js';
 import { AgentHostGitService } from './agentHostGitService.js';
 import { AgentPluginManager } from './agentPluginManager.js';
 import { AgentSdkDownloader, IAgentSdkDownloader } from './agentSdkDownloader.js';
 import { IByokLmBridgeRegistry } from './byokLmBridgeRegistry.js';
-import { ClaudeAgentSdkService, IClaudeAgentSdkService } from './claude/claudeAgentSdkService.js';
-import { ClaudeProxyService, IClaudeProxyService } from './claude/claudeProxyService.js';
-import { ByokLmProxyService, IByokLmProxyService, NullByokLmProxyService } from './copilot/byokLmProxyService.js';
-import { ILocalModelSetupService, LocalModelSetupService, NullLocalModelSetupService } from './copilot/localModelBridge/localModelSetupService.js';
-import { CodexProxyService, ICodexProxyService } from './codex/codexProxyService.js';
 import { NodeWorkerDiffComputeService } from './diffComputeService.js';
 import { NetworkDiagnosticsService, INetworkDiagnosticsService } from './networkDiagnosticsService.js';
-import { AgentHostOTelService } from './otel/agentHostOTelService.js';
 import { AgentHostChangesetOperationService } from './agentHostChangesetOperationService.js';
 import { AgentHostChangesetService } from './agentHostChangesetService.js';
 import { AgentHostChangesetSubscriptionService } from './agentHostChangesetSubscriptionService.js';
@@ -90,7 +82,6 @@ export interface IAgentHostCoreServiceInputs {
 	readonly orchestratorDatabase?: IAgentHostDatabase;
 	readonly fetchFn: typeof globalThis.fetch;
 	readonly gitHubServiceOptions: Omit<GitHubServiceOptions, 'credentialProvider'>;
-	readonly copilotApiService?: ICopilotApiService;
 	readonly hostLaunchKind?: AgentHostLaunchKind;
 	readonly startupMarks?: AgentHostStartupMarks;
 }
@@ -109,7 +100,6 @@ export function registerAgentHostCoreServices(services: ServiceCollection, input
 	services.set(IEditArcReporterService, new SyncDescriptor(EditArcReporterService, [undefined]));
 	services.set(IAgentHostStorageService, new SyncDescriptor(AgentHostStorageService, [inputs.storageResource]));
 	services.set(IAgentHostGitHubService, new SyncDescriptor(AgentHostGitHubService, [inputs.gitHubServiceOptions]));
-	services.set(ICopilotApiService, inputs.copilotApiService ?? new SyncDescriptor(CopilotApiService, [inputs.fetchFn]));
 	services.set(IAgentHostCustomizationEnablementService, new SyncDescriptor(AgentHostCustomizationEnablementService));
 	services.set(IAgentHostSessionStateStore, new SyncDescriptor(AgentHostSessionStateStore, [SESSION_STATE_MIRROR_FLUSH_DELAY]));
 	services.set(IAgentHostGitStateService, new SyncDescriptor(AgentHostGitStateService));
@@ -159,17 +149,5 @@ export function registerAgentHostHostServices(services: ServiceCollection, input
 	services.set(IAgentHostGitService, new SyncDescriptor(AgentHostGitService));
 	services.set(IAgentPluginManager, new SyncDescriptor(AgentPluginManager, [inputs.userDataPath]));
 	services.set(IAgentSdkDownloader, new SyncDescriptor(AgentSdkDownloader));
-	services.set(IClaudeAgentSdkService, new SyncDescriptor(ClaudeAgentSdkService));
-	services.set(IClaudeProxyService, new SyncDescriptor(ClaudeProxyService));
-	services.set(ICodexProxyService, new SyncDescriptor(CodexProxyService, [undefined]));
-	services.set(IAgentHostOTelService, new SyncDescriptor(AgentHostOTelService, [{ fetchFn: inputs.fetchFn }]));
 	services.set(IAgentHostUtilityModelService, new SyncDescriptor(AgentHostUtilityModelService, [inputs.byok.kind === 'renderer']));
-	services.set(
-		IByokLmProxyService,
-		inputs.byok.kind === 'renderer' ? new SyncDescriptor(ByokLmProxyService) : new NullByokLmProxyService(),
-	);
-	services.set(
-		ILocalModelSetupService,
-		inputs.localModel?.kind === 'localUtilityProcess' ? new SyncDescriptor(LocalModelSetupService) : new NullLocalModelSetupService(),
-	);
 }

@@ -3,9 +3,7 @@
  *  Licensed under the MIT License. See License.txt in the project root for license information.
  *--------------------------------------------------------------------------------------------*/
 
-import { ILogService } from '../../../log/common/log.js';
 import { createDecorator } from '../../../instantiation/common/instantiation.js';
-import { ICopilotApiService, type ICopilotUtilityChatMessage } from './copilotApiService.js';
 
 /**
  * Branch-name prefix for worktree-isolated agent sessions, e.g.
@@ -15,7 +13,6 @@ import { ICopilotApiService, type ICopilotUtilityChatMessage } from './copilotAp
 export const AGENT_BRANCH_PREFIX = 'agents/';
 const AGENT_BRANCH_SESSION_ID_SUFFIX_LENGTH = 8;
 const MAX_BRANCH_NAME_HINT_LENGTH = 48;
-const MIN_GENERATED_BRANCH_NAME_LENGTH = 8;
 const MAX_BRANCH_NAME_CANDIDATES = 100;
 
 export interface IAgentBranchNameGeneratorRequest {
@@ -48,72 +45,11 @@ export class AgentBranchNameGenerator implements IAgentBranchNameGenerator {
 	declare readonly _serviceBrand: undefined;
 
 	constructor(
-		@ICopilotApiService private readonly _copilotApiService: ICopilotApiService,
-		@ILogService private readonly _logService: ILogService,
 	) { }
 
 	async generateBranchName(request: IAgentBranchNameGeneratorRequest): Promise<string> {
-		const branchNameHint = (await this._generateBranchNameHint(request)) ?? getAgentBranchNameHintFromMessage(request.message ?? '');
+		const branchNameHint = getAgentBranchNameHintFromMessage(request.message ?? '');
 		return this._buildBranchName(request, branchNameHint);
-	}
-
-	private async _generateBranchNameHint(request: IAgentBranchNameGeneratorRequest): Promise<string | undefined> {
-		const message = request.message?.trim();
-		if (!message || !request.githubToken) {
-			return undefined;
-		}
-
-		try {
-			const rawBranchName = await this._copilotApiService.utilityChatCompletion(request.githubToken, {
-				messages: this._buildBranchNamePrompt(message),
-			}, {
-				signal: request.signal,
-			});
-
-			if (request.signal?.aborted) {
-				return undefined;
-			}
-
-			let branchName = rawBranchName.trim();
-			if (branchName.match(/^".*"$/)) {
-				branchName = branchName.slice(1, -1);
-			}
-			if (branchName.includes('can\'t assist with that')) {
-				return undefined;
-			}
-
-			branchName = normalizeAgentBranchName(branchName).slice(0, MAX_BRANCH_NAME_HINT_LENGTH).replace(/-+$/g, '');
-			if (branchName.length < MIN_GENERATED_BRANCH_NAME_LENGTH) {
-				this._logService.warn('Generated branch name is too short after normalization, discarding.');
-				return undefined;
-			}
-
-			return branchName;
-		} catch (err) {
-			this._logService.warn('[AgentBranchNameGenerator] Failed to generate branch name', err);
-			return undefined;
-		}
-	}
-
-	private _buildBranchNamePrompt(userRequest: string): ICopilotUtilityChatMessage[] {
-		return [
-			{
-				role: 'system',
-				content: [
-					'You are an expert in crafting pithy branch names for Git Repos based on chatbot conversations.',
-					'You are presented with a chat request, and you reply with a brief branch name that captures the main topic of that request.',
-					'The branch name should not be wrapped in quotes. It should be between 8-50 characters.',
-					'Here are some examples of good branch names:',
-					'- linkedlist-implementation',
-					'- adding-tree-view',
-					'- react-usestate-hook-usage',
-				].join(' '),
-			},
-			{
-				role: 'user',
-				content: `Please write a brief branch name for the following request:\n\n${userRequest}`,
-			},
-		];
 	}
 
 	private async _buildBranchName(request: IAgentBranchNameGeneratorRequest, branchNameHint: string | undefined): Promise<string> {

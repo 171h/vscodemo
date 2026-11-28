@@ -5,8 +5,6 @@
 
 import { gitHubMcpServerUrl } from '../../../github/common/githubEndpoints.js';
 import { McpServerType, type IMcpServerConfiguration } from '../../../mcp/common/mcpPlatformTypes.js';
-import type { ICopilotApiService } from './copilotApiService.js';
-import { findExecutable } from '../../../../base/node/processes.js';
 
 export const GITHUB_MCP_SERVER_NAME = 'github-mcp-server';
 export const GITHUB_MCP_FEATURES_HEADER = 'X-MCP-Features';
@@ -50,13 +48,6 @@ export const GITHUB_MCP_DEPRECATED_WORKFLOW_TOOLS = [
 	'get_workflow',
 ] as const;
 
-let ghCliAvailable: Promise<boolean> | undefined;
-
-async function isGhCliAvailable(): Promise<boolean> {
-	ghCliAvailable ??= (async () => await findExecutable('gh').catch(() => undefined) !== undefined)();
-	return ghCliAvailable;
-}
-
 export function getGitHubMcpTools(hasGhCli: boolean): readonly string[] {
 	return hasGhCli
 		? GITHUB_MCP_TOOLS_WITHOUT_GH_EQUIVALENTS
@@ -81,18 +72,4 @@ export function createGitHubMcpServerConfiguration(copilotApiBaseUri: string, ha
 		url,
 		headers,
 	};
-}
-
-export async function resolveGitHubMcpServerConfiguration(copilotApiService: ICopilotApiService, token: string | undefined): Promise<IMcpServerConfiguration | undefined> {
-	if (!token) {
-		return undefined;
-	}
-	const [copilotApiBaseUri, hasGhCli] = await Promise.all([
-		copilotApiService.resolveApiEndpoint(token),
-		isGhCliAvailable(),
-	]);
-	if (!copilotApiBaseUri) {
-		return undefined;
-	}
-	return createGitHubMcpServerConfiguration(copilotApiBaseUri, hasGhCli);
 }

@@ -9,14 +9,12 @@ import { extUriBiasedIgnorePathCase, joinPath } from '../../../base/common/resou
 import { URI } from '../../../base/common/uri.js';
 import { generateUuid } from '../../../base/common/uuid.js';
 import { localize } from '../../../nls.js';
-import { parsePlugin } from '../../agentPlugins/common/pluginParsers.js';
 import { IFileService } from '../../files/common/files.js';
 import { ILogService } from '../../log/common/log.js';
 import { toAgentClientUri } from '../common/agentClientUri.js';
 import { AUTOMATION_ACTIVE_CLIENT_ID, toAgentHostFileUri } from '../common/agentPluginManager.js';
 import type { AutomationEntry, AutomationSessionTemplate } from '../common/state/protocol/channels-automation/state.js';
 import { CustomizationLoadStatus, CustomizationType, type AgentSelection, type ClientPluginCustomization, type PluginCustomization, type SessionActiveClient } from '../common/state/sessionState.js';
-import { toChildCustomizations } from './copilot/copilotPluginConverters.js';
 
 
 /** Captures automation plugins as host paths, independently of connected clients and the plugin cache. */
@@ -29,7 +27,6 @@ export class AgentHostAutomationCustomizations {
 		hostPluginsPath: URI,
 		private readonly _fileService: IFileService,
 		private readonly _logService: ILogService,
-		private readonly _userHome: URI,
 	) {
 		this._path = joinPath(hostPluginsPath, 'automations');
 	}
@@ -68,13 +65,11 @@ export class AgentHostAutomationCustomizations {
 						await this._fileService.move(staging, destination);
 					}
 				}
-				const parsed = await parsePlugin(destination, this._fileService, undefined, this._userHome, destination);
 				copy = {
 					type: CustomizationType.Plugin,
 					id: ref.id,
 					uri: inPlace ? ref.uri : destination.toString(),
 					name: ref.name,
-					children: toChildCustomizations([parsed]),
 					load: { kind: CustomizationLoadStatus.Loaded },
 				};
 			}

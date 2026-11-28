@@ -7,14 +7,13 @@ import { CancellationToken } from '../../../base/common/cancellation.js';
 import { captureCredentialSource, type IAgentHostCredentialSource } from '../common/agentHostCredentials.js';
 import { DisposableStore } from '../../../base/common/lifecycle.js';
 import { equals } from '../../../base/common/objects.js';
-import { isEqualOrParent, relativePath } from '../../../base/common/resources.js';
 import { URI } from '../../../base/common/uri.js';
 import { localize } from '../../../nls.js';
 import { IAgentHostAuthenticationService } from './agentHostAuthenticationService.js';
 import { IAgentHostGitHubEndpointService } from './agentHostGitHubEndpointService.js';
 import { parseChangesetUri, parseFolderChangesetOwnerUri } from '../common/changesetUri.js';
 import { AHP_AUTH_REQUIRED, AHP_SESSION_NOT_FOUND, JsonRpcErrorCodes, ProtocolError } from '../common/state/sessionProtocol.js';
-import { readFolderGitHubState, readSessionGitState, type ChangesetOperationFollowUp, type ISessionFileDiff, type ISessionWithDefaultChat } from '../common/state/sessionState.js';
+import { readFolderGitHubState, readSessionGitState, type ChangesetOperationFollowUp, type ISessionWithDefaultChat } from '../common/state/sessionState.js';
 import { ILogService } from '../../log/common/log.js';
 import { IAgentHostGitService, parseUpstreamBranchName } from '../common/agentHostGitService.js';
 import { type IChangesetOperationHandler } from '../common/agentHostChangesetOperationService.js';
@@ -24,9 +23,6 @@ import { PullRequestMergeMethod } from '../../github/common/githubPullRequestSer
 import { GitHubRequestTimeoutError } from '../../github/common/githubTypes.js';
 import { IAgentHostGitHubService } from './agentHostGitHubService.js';
 import type { InvokeChangesetOperationParams, InvokeChangesetOperationResult } from '../common/state/protocol/channels-changeset/commands.js';
-import { type ICopilotUtilityChatMessage } from './shared/copilotApiService.js';
-import { AgentHostUtilityModelUnavailableError, AgentHostUtilityModelUnavailableReason, IAgentHostUtilityModelService, type IAgentHostUtilityModelContext } from './agentHostUtilityModelService.js';
-import { buildConversationContext } from '../common/agentHostConversationContext.js';
 import { IAgentBranchNameGenerator } from './shared/agentBranchNameGenerator.js';
 import { SessionConfigKey } from '../common/sessionConfigKeys.js';
 import { AgentMergeConfigKey, agentMergeRootConfigSchema, readAgentMergeFolderState, withAgentMergeFolderState } from '../common/agentMerge.js';
@@ -37,20 +33,6 @@ import { isSessionChatInFolder, resolveChangesetOwnerScope, resolveGitHubStateFo
 import { AgentHostStateManager, IAgentHostStateManager } from './agentHostStateManager.js';
 import { getWorkingDirectoryKey } from '../common/agentHostWorkingDirectories.js';
 import { findPullRequestByHeadBranch } from './agentHostPullRequestAssociationResolver.js';
-
-/**
- * Soft upper bound, in characters, for the conversation context fed to the
- * utility model when generating a PR title and description. Sized to stay
- * within the small model's context window while leaving room for the changed
- * file summary and prompt scaffolding.
- */
-const MAX_PR_CONVERSATION_CONTEXT_CHARS = 12_000;
-
-/**
- * Soft upper bound, in characters, for the changed-file summary fed to the
- * utility model when generating a PR title and description.
- */
-const MAX_PR_CHANGE_SUMMARY_CHARS = 4_000;
 
 type PullRequestCreationConfiguration = Pick<IPullRequestCreateOptions, 'draft' | 'agentMerge' | 'agentMergeOptions' | 'autoMergeMethod'>;
 type RepositoryMergeSettings = Pick<IPullRequestDetails, 'autoMergeAllowed' | 'mergeMethods'>;
@@ -111,7 +93,6 @@ export class AgentHostPullRequestOperationHandler implements IChangesetOperation
 		@IAgentHostGitService private readonly _gitService: IAgentHostGitService,
 		@IAgentHostGitHubService private readonly _gitHubService: IAgentHostGitHubService,
 		@IAgentHostGitHubEndpointService private readonly _gitHubEndpointService: IAgentHostGitHubEndpointService,
-		@IAgentHostUtilityModelService private readonly _utilityModelService: IAgentHostUtilityModelService,
 		@IAgentBranchNameGenerator private readonly _branchNameGenerator: IAgentBranchNameGenerator,
 		@IAgentConfigurationService private readonly _configurationService: IAgentConfigurationService,
 		@ILogService private readonly _logService: ILogService,
@@ -127,7 +108,7 @@ export class AgentHostPullRequestOperationHandler implements IChangesetOperation
 		source = this.captureCredentialSource(params, source);
 		return this._withAbortSignal(params, token, source, async (signal, client) => {
 			const expectedContext = readPullRequestValidationMeta(params);
-			const { sessionUri, sourceUri, ownerUri, conversationState, conversationChat, workingDirectory, gitHubState, branchName, baseBranchName, preparationContext } = await this._resolveContext(params, token, expectedContext, source);
+			const { sessionUri, ownerUri, gitHubState, branchName, baseBranchName, preparationContext } = await this._resolveContext(params, token, expectedContext, source);
 			if (expectedContext) {
 				return {};
 			}
@@ -140,16 +121,9 @@ export class AgentHostPullRequestOperationHandler implements IChangesetOperation
 				capabilities = { autoMergeAllowed: false, mergeMethods: [] };
 			}
 			this._throwIfCancelled(token);
-			const branchChanges = await this._getBranchChanges(workingDirectory, sourceUri, baseBranchName, token);
 			let title = '';
 			let description = '';
 			let generationError: string | undefined;
-			try {
-				({ title, description } = await this._generateTitleAndDescription(conversationState, { session: sessionUri, chat: conversationChat, credentialSource: source }, workingDirectory, branchName, baseBranchName, branchChanges, signal, token));
-			} catch (err) {
-				this._throwIfCancelled(token);
-				generationError = this._reportGenerationError(err);
-			}
 			this._throwIfCancelled(token);
 			const agentMergeAvailable = this._isAgentMergeEnabled();
 			const gitHubFolder = resolveGitHubStateFolder(this._stateManager, ownerUri);
@@ -354,7 +328,7 @@ export class AgentHostPullRequestOperationHandler implements IChangesetOperation
 		};
 		this._validateAgentMergeAvailable(options);
 		const context = await this._resolveContext(params, token, submitted?.expectedContext, source);
-		const { sessionUri, sourceUri, ownerUri, sessionState, conversationState, conversationChat, workingDirectory, gitHubState, effectiveBaseBranch, baseBranchName, authToken } = context;
+		const { sessionUri, ownerUri, sessionState, conversationState, conversationChat, workingDirectory, gitHubState, effectiveBaseBranch, baseBranchName, authToken } = context;
 		let { gitState, branchName } = context;
 		if (submitted?.autoMergeMethod) {
 			const capabilities = await this._getRepositoryMergeSettings(client, gitHubState.owner, gitHubState.repo, signal);
@@ -412,8 +386,6 @@ export class AgentHostPullRequestOperationHandler implements IChangesetOperation
 		}
 		this._throwIfCancelled(token);
 
-		const branchChanges = await this._getBranchChanges(workingDirectory, sourceUri, baseBranchName, token);
-
 		const githubHeadOwner = gitState?.githubHeadOwner;
 		const upstreamBranch = githubHeadOwner ? parseUpstreamBranchName(gitState?.upstreamBranchName) : undefined;
 		const headOwner = upstreamBranch && githubHeadOwner ? githubHeadOwner : gitHubState.owner;
@@ -442,14 +414,6 @@ export class AgentHostPullRequestOperationHandler implements IChangesetOperation
 		this._throwIfCancelled(token);
 
 		let generated: { title: string; description: string } | undefined;
-		if (!submitted) {
-			try {
-				generated = await this._generateTitleAndDescription(conversationState, { session: sessionUri, chat: conversationChat, credentialSource: source }, workingDirectory, branchName, baseBranchName, branchChanges, signal, token);
-			} catch (err) {
-				this._throwIfCancelled(token);
-				this._reportGenerationError(err);
-			}
-		}
 		const title = submitted?.title ?? generated?.title ?? this._formatTitle(branchName);
 		const body = submitted?.description ?? generated?.description ?? this._formatBody(branchName, baseBranchName);
 		this._throwIfCancelled(token);
@@ -484,18 +448,6 @@ export class AgentHostPullRequestOperationHandler implements IChangesetOperation
 		}
 		this._throwIfCancelled(token);
 		return await this._finalize(created, false, sessionUri, ownerUri, conversationChat, gitHubState.owner, gitHubState.repo, branchName, client, signal, token, options, source);
-	}
-
-	private async _getBranchChanges(workingDirectory: URI, sessionUri: string, baseBranchName: string, token: CancellationToken): Promise<readonly ISessionFileDiff[]> {
-		const branchChanges = await this._gitService.computeSessionFileDiffs(workingDirectory, { sessionUri, baseBranch: baseBranchName });
-		this._throwIfCancelled(token);
-		if (branchChanges === undefined) {
-			throw new ProtocolError(JsonRpcErrorCodes.InternalError, localize('agentHost.changeset.pr.computeChangesFailed', "Could not compute branch changes to create a pull request."));
-		}
-		if (branchChanges.length === 0) {
-			throw new ProtocolError(JsonRpcErrorCodes.InternalError, localize('agentHost.changeset.pr.noChanges', "There are no branch changes to create a pull request for."));
-		}
-		return branchChanges;
 	}
 
 	private _isAgentMergeEnabled(): boolean {
@@ -670,166 +622,6 @@ export class AgentHostPullRequestOperationHandler implements IChangesetOperation
 
 	private _formatBody(branchName: string, baseBranchName: string): string {
 		return localize('agentHost.changeset.pr.body', "Created from `{0}` targeting `{1}`.", branchName, baseBranchName);
-	}
-
-	/** Generates from bounded conversation and file context; callers decide how to surface failures. */
-	private async _generateTitleAndDescription(
-		sessionState: ISessionWithDefaultChat,
-		modelContext: IAgentHostUtilityModelContext,
-		workingDirectory: URI,
-		branchName: string,
-		base: string,
-		branchChanges: readonly ISessionFileDiff[],
-		signal: AbortSignal,
-		token: CancellationToken,
-	): Promise<{ title: string; description: string }> {
-		const conversation = buildConversationContext(sessionState.turns, { maxChars: MAX_PR_CONVERSATION_CONTEXT_CHARS });
-		const changeSummary = this._summarizeDiffsForPrompt(branchChanges, workingDirectory);
-		if (!conversation && !changeSummary) {
-			throw new Error(localize('agentHost.changeset.pr.generationNoContext', "There is no conversation or change context to generate a pull request title and description."));
-		}
-
-		let raw: string;
-		try {
-			raw = await this._utilityModelService.chatCompletion(modelContext, {
-				messages: this._buildTitleAndDescriptionPrompt(branchName, base, conversation, changeSummary),
-			}, { signal });
-		} catch (err) {
-			if (err instanceof AgentHostUtilityModelUnavailableError) {
-				throw new Error(this._utilityModelUnavailableMessage(err.reason));
-			}
-			throw err;
-		}
-		this._throwIfCancelled(token);
-		const generated = this._parseTitleAndDescription(raw);
-		if (!generated) {
-			throw new Error(localize('agentHost.changeset.pr.generationInvalidResponse', "The model did not return a pull request title and description. Enter them manually."));
-		}
-		return generated;
-	}
-
-	private _utilityModelUnavailableMessage(reason: AgentHostUtilityModelUnavailableReason): string {
-		switch (reason) {
-			case AgentHostUtilityModelUnavailableReason.CopilotSignInRequired:
-				return localize('agentHost.changeset.pr.generationAuthRequired', "Sign in to Copilot to generate a pull request title and description, or enter them manually.");
-			case AgentHostUtilityModelUnavailableReason.NotConfigured:
-				return localize('agentHost.changeset.pr.generationUtilityModelNotConfigured', "No utility model is configured for the selected BYOK model. Configure {0} or {1} to generate a pull request title and description, or enter them manually.", 'chat.utilitySmallModel', 'chat.byokUtilityModelDefault');
-			case AgentHostUtilityModelUnavailableReason.ByokModelUnavailable:
-				return localize('agentHost.changeset.pr.generationByokModelUnavailable', "The BYOK model used to generate a pull request title and description is unavailable. Enter them manually.");
-		}
-	}
-
-	private _reportGenerationError(error: unknown): string {
-		const message = error instanceof Error ? error.message : String(error);
-		this._logService.warn(`[AgentHostPullRequestOperationHandler] Failed to generate PR title and description: ${message}`);
-		return message;
-	}
-
-	private _buildTitleAndDescriptionPrompt(branchName: string, base: string, conversation: string | undefined, changeSummary: string): ICopilotUtilityChatMessage[] {
-		const userSections: string[] = [
-			`Branch: ${branchName}`,
-			`Base branch: ${base}`,
-		];
-		if (changeSummary) {
-			userSections.push(`Changed files:\n${changeSummary}`);
-		}
-		if (conversation) {
-			userSections.push(`Conversation (the request that produced these changes):\n${conversation}`);
-		}
-		return [
-			{
-				role: 'system',
-				content: [
-					'You write clear, concise GitHub pull request titles and descriptions.',
-					'The first line of your reply is the PR title: a short imperative summary under 72 characters, with no "Title:" prefix, no surrounding quotes, and no markdown heading.',
-					'After the title, add one blank line, then write the PR description in GitHub-flavored markdown.',
-					'Summarize what changed and why, grounded in the conversation and changed files. Use a short paragraph and/or bullet points.',
-					'Do not invent changes that are not supported by the provided context, and do not wrap the whole reply in code fences.',
-				].join(' '),
-			},
-			{
-				role: 'user',
-				content: userSections.join('\n\n'),
-			},
-		];
-	}
-
-	private _summarizeDiffsForPrompt(diffs: readonly ISessionFileDiff[], workingDirectory: URI): string {
-		const lines: string[] = [];
-		let length = 0;
-		for (const diff of diffs) {
-			const before = diff.before?.uri;
-			const after = diff.after?.uri;
-			const path = after ?? before ?? '(unknown)';
-			let kind = 'Edit';
-			if (!before && after) {
-				kind = 'Create';
-			} else if (before && !after) {
-				kind = 'Delete';
-			} else if (before && after && before !== after) {
-				kind = 'Rename';
-			}
-			const line = `- ${kind}: ${this._displayUri(path, workingDirectory)} (+${diff.diff?.added ?? 0} -${diff.diff?.removed ?? 0})`;
-			lines.push(line);
-			// `+ 1` accounts for the newline that joins this line to the previous one.
-			length += line.length + (lines.length > 1 ? 1 : 0);
-			if (length > MAX_PR_CHANGE_SUMMARY_CHARS) {
-				lines.push('[file list truncated]');
-				break;
-			}
-		}
-		return lines.join('\n');
-	}
-
-	/**
-	 * Paths inside the repository are shown relative to it: absolute worktree
-	 * paths repeat a long prefix on every line, so far fewer files fit in the
-	 * bounded change summary and whole areas of the change could be cut off.
-	 */
-	private _displayUri(uri: string, workingDirectory: URI): string {
-		try {
-			const parsed = URI.parse(uri);
-			const relative = isEqualOrParent(parsed, workingDirectory) ? relativePath(workingDirectory, parsed) : undefined;
-			if (relative) {
-				return relative;
-			}
-			return parsed.scheme === 'file' ? parsed.fsPath : parsed.path || uri;
-		} catch {
-			return uri;
-		}
-	}
-
-	private _parseTitleAndDescription(raw: string): { title: string; description: string } | undefined {
-		let text = raw.trim().replace(/\r\n/g, '\n');
-		const fenced = /^```(?:markdown|md|text)?\s*([\s\S]*?)\s*```$/i.exec(text);
-		if (fenced) {
-			text = fenced[1].trim();
-		}
-		if (!text) {
-			return undefined;
-		}
-
-		const lines = text.split('\n');
-		let i = 0;
-		while (i < lines.length && lines[i].trim().length === 0) {
-			i++;
-		}
-		if (i >= lines.length) {
-			return undefined;
-		}
-
-		const title = lines[i].trim()
-			.replace(/^#+\s*/, '')
-			.replace(/^title:\s*/i, '')
-			.trim()
-			.replace(/^"(?<inner>.+)"$/, (_match, inner) => inner)
-			.trim();
-		if (!title) {
-			return undefined;
-		}
-
-		const description = lines.slice(i + 1).join('\n').trim().replace(/^description:\s*/i, '').trim();
-		return { title, description };
 	}
 
 	private _createResult(created: PullRequestSummary, message: string): InvokeChangesetOperationResult {
