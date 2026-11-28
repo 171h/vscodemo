@@ -21,7 +21,7 @@ if (!process.argv.includes('--force') && isUpToDate()) {
 	process.exit(0);
 }
 
-const env = { ...process.env, VSCODE_FORCE_INSTALL: '1' };
+const env: NodeJS.ProcessEnv = { ...process.env, VSCODE_FORCE_INSTALL: '1' };
 delete env.npm_config_user_agent;
 execFileSync(process.execPath, ['build/npm/preinstall.ts'], { cwd: root, stdio: 'inherit', env });
 const nativeEnv = {

@@ -32,6 +32,8 @@
 	"linuxIconName": "vscodemo",
 	"licenseFileName": "LICENSE.txt",
 	"reportIssueUrl": "https://github.com/171h/vscodemo/issues/new",
+	"win32PublisherUrl": "https://github.com/171h/vscodemo",
+	"downloadUrl": "https://github.com/171h/vscodemo/releases",
 	"nodejsArtifactFeed": "",
 	"electronArtifactFeed": "",
 	"urlProtocol": "vscodemo",

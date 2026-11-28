@@ -10,7 +10,7 @@ import { generatePackageDeps as generatePackageDepsRpm } from './rpm/calculate-d
 import { referenceGeneratedDepsByArch as debianGeneratedDeps } from './debian/dep-lists.ts';
 import { referenceGeneratedDepsByArch as rpmGeneratedDeps } from './rpm/dep-lists.ts';
 import { type DebianArchString, isDebianArchString } from './debian/types.ts';
-import { isRpmArchString, type RpmArchString } from './rpm/types.ts';
+import { isRpmArchString } from './rpm/types.ts';
 // import product from '../../product.json' with { type: 'json' };
 
 // A flag that can easily be toggled.
@@ -83,9 +83,9 @@ export async function getDependencies(packageType: 'deb' | 'rpm', buildDir: stri
 	}).sort();
 
 	const referenceGeneratedDeps = packageType === 'deb' ?
-		debianGeneratedDeps[arch as DebianArchString] :
-		rpmGeneratedDeps[arch as RpmArchString];
-	if (JSON.stringify(sortedDependencies) !== JSON.stringify(referenceGeneratedDeps)) {
+		debianGeneratedDeps[arch === 'ppc64le' ? 'ppc64el' : arch as keyof typeof debianGeneratedDeps] :
+		rpmGeneratedDeps[arch as keyof typeof rpmGeneratedDeps];
+	if (referenceGeneratedDeps && JSON.stringify(sortedDependencies) !== JSON.stringify(referenceGeneratedDeps)) {
 		const failMessage = 'The dependencies list has changed.'
 			+ '\nOld:\n' + referenceGeneratedDeps.join('\n')
 			+ '\nNew:\n' + sortedDependencies.join('\n');

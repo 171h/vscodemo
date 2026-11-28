@@ -9,6 +9,7 @@
     "@azure/msal-node": "^5.2.2",
     "@azure/storage-blob": "^12.25.0",
     "@electron/get": "^2.0.0",
+    "@electron/osx-sign": "2.7.2",
     "@types/ansi-colors": "^3.2.0",
     "@types/byline": "^4.2.32",
     "@types/debounce": "^1.0.0",
@@ -64,9 +65,9 @@
   "type": "module",
   "scripts": {
     "copy-policy-dto": "node lib/policies/copyPolicyDto.ts",
-    "pretypecheck": "npm run copy-policy-dto",
-    "typecheck": "cd .. && npx tsc --project build/tsconfig.json",
-    "watch": "npm run typecheck -- --watch",
+    "pretypecheck": "pnpm run copy-policy-dto",
+    "typecheck": "cd .. && pnpm exec tsc --project build/tsconfig.json",
+    "watch": "pnpm run typecheck -- --watch",
     "test": "node --test '{lib,next,agent-sdk,codex}/**/*.test.ts' '../.eslint-plugin-local/tests/*.test.ts'"
   },
   "optionalDependencies": {

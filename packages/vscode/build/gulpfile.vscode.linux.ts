@@ -7,7 +7,6 @@ import { gulp, replace, rename } from './lib/gulp/facade.ts';
 import es from 'event-stream';
 import vfs from 'vinyl-fs';
 import { rimraf } from './lib/util.ts';
-import { getVersion } from './lib/getVersion.ts';
 import * as task from './lib/gulp/task.ts';
 import packageJson from '../package.json' with { type: 'json' };
 import product from '../product.json' with { type: 'json' };
@@ -21,12 +20,10 @@ import { promisify } from 'util';
 
 const exec = promisify(cp.exec);
 const root = path.dirname(import.meta.dirname);
-const commit = getVersion(root);
 const linuxDesktopName = product.linuxDesktopName;
 const copilotLinkHelper = readFileSync(path.join(root, 'resources/linux/copilot-link.sh'), 'utf8');
 const rpmCopilotLinkHelper = copilotLinkHelper.replace(/%/g, '%%');
 
-const linuxPackageRevision = Math.floor(new Date().getTime() / 1000);
 
 function getDebPackageArch(arch: string): string {
 	switch (arch) {

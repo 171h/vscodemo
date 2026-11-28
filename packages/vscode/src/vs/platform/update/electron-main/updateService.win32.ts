@@ -222,10 +222,10 @@ export class Win32UpdateService extends AbstractUpdateService implements IRelaun
 				else {
 					target = 'system';
 				}
- 		}
+		}
 
 		return createUpdateURL(this.productService, quality, process.platform, process.arch, target);
- 	}
+	}
 
 	protected doCheckForUpdates(explicit: boolean, pendingVersion?: string): void {
 		if (!this.quality) {
@@ -255,7 +255,7 @@ export class Win32UpdateService extends AbstractUpdateService implements IRelaun
 
 		const promise = this._isLatestVersion(url, explicit, pendingVersion)
 			.then((result) => {
- 				const updateType = this.getUpdateType();
+				const updateType = this.getUpdateType();
 
 				if (token.isCancellationRequested) {
 					return Promise.resolve(null);

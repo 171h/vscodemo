@@ -55,10 +55,11 @@ function spawnAsync(command: string, args: string[], opts: child_process.SpawnOp
 }
 
 async function pnpmInstallAsync(dir: string, opts?: child_process.SpawnOptions): Promise<void> {
+	const cwd = path.join(root, dir);
 	const finalOpts: child_process.SpawnOptions = {
 		env: { ...process.env },
 		...(opts ?? {}),
-		cwd: path.join(root, dir),
+		cwd,
 		shell: true,
 	};
 
@@ -67,7 +68,6 @@ async function pnpmInstallAsync(dir: string, opts?: child_process.SpawnOptions):
 			env: finalOpts.env,
 			cwd: root,
 			stdio: 'inherit',
-			shell: true,
 		};
 		const userinfo = os.userInfo();
 		const containerDir = '/root/vscode/' + dir;
@@ -80,7 +80,7 @@ async function pnpmInstallAsync(dir: string, opts?: child_process.SpawnOptions):
 		const emulateArchList = ['arm64', 'arm', 'ppc64', 'riscv64', 's390x', 'loong64'];
 		if (process.env['DISABLE_QEMU'] !== 'true' && !!process.env['npm_config_arch'] && emulateArchList.includes(process.env['npm_config_arch'])) {
 			run('sudo', ['docker', 'run', '--rm', '--privileged', 'tonistiigi/binfmt:latest', '--install', 'all'], syncOpts);
- 		}
+		}
 
 		run('sudo', [
 			'docker', 'run',
@@ -90,12 +90,12 @@ async function pnpmInstallAsync(dir: string, opts?: child_process.SpawnOptions):
 			...nativeEnvironment,
 			'-w', containerDir,
 			process.env['VSCODE_REMOTE_DEPENDENCIES_CONTAINER_NAME'],
-			'sh', '-c', `"if [ -x /root/vscode/.build/nodejs-musl/usr/local/bin/node ]; then export PATH=/root/vscode/.build/nodejs-musl/usr/local/bin:\$PATH; fi; corepack pnpm@12.14.0 ${installArgs(finalOpts.cwd!).map(arg => arg.replace('!', '\!')).join(' ')}"`
+			'sh', '-c', 'if [ -x /root/vscode/.build/nodejs-musl/usr/local/bin/node ]; then export PATH=/root/vscode/.build/nodejs-musl/usr/local/bin:$PATH; fi; exec corepack pnpm@12.14.0 "$@"', 'pnpm', ...installArgs(cwd),
 		], syncOpts);
 		run('sudo', ['chown', '-R', `${userinfo.uid}:${userinfo.gid}`, `${path.resolve(root, dir)}`], syncOpts);
 	} else {
 		log(dir, 'Installing dependencies...');
-		const output = await spawnAsync(pnpm, installArgs(finalOpts.cwd!), finalOpts);
+		const output = await spawnAsync(pnpm, installArgs(cwd), finalOpts);
 		if (output.trim()) {
 			for (const line of output.trim().split('\n')) {
 				log(dir, line);
@@ -181,32 +181,6 @@ function clearInheritedNpmrcConfig(dir: string, env: NodeJS.ProcessEnv): void {
 	for (const key of rootNpmrcConfigKeys) {
 		const envKey = `npm_config_${key.replace(/-/g, '_')}`;
 		delete env[envKey];
-	}
-}
-
-function ensureAgentHarnessLink(sourceRelativePath: string, linkPath: string): 'existing' | 'junction' | 'symlink' | 'hard link' {
-	if (fs.existsSync(linkPath)) {
-		return 'existing';
-	}
-
-	const sourcePath = path.resolve(path.dirname(linkPath), sourceRelativePath);
-	const isDirectory = fs.statSync(sourcePath).isDirectory();
-
-	try {
-		if (process.platform === 'win32' && isDirectory) {
-			fs.symlinkSync(sourcePath, linkPath, 'junction');
-			return 'junction';
-		}
-
-		fs.symlinkSync(sourceRelativePath, linkPath, isDirectory ? 'dir' : 'file');
-		return 'symlink';
-	} catch (error) {
-		if (process.platform === 'win32' && !isDirectory && (error as NodeJS.ErrnoException).code === 'EPERM') {
-			fs.linkSync(sourcePath, linkPath);
-			return 'hard link';
-		}
-
-		throw error;
 	}
 }
 
@@ -314,12 +288,8 @@ async function main() {
 	log('.', `Running ${parallelTasks.length} pnpm installs with concurrency ${concurrency}...`);
 	await runWithConcurrency(parallelTasks, concurrency);
 
-
-
 	finishCloudSandbox();
 
-	fs.writeFileSync(stateFile, JSON.stringify(_state));
-	fs.writeFileSync(stateContentsFile, JSON.stringify(computeContents()));
 
 	// foundry-local-sdk's libraryPath redirects its shared libraries but not its
 	// two N-API addons. Packaged builds provision all native files together, so
@@ -354,6 +324,8 @@ async function main() {
 		fs.writeFileSync(nativeLoaderFile, patched);
 		log(dir || '.', 'Patched foundry-local-sdk native loader (addons from libraryPath)');
 	}
+	fs.writeFileSync(stateFile, JSON.stringify(_state));
+	fs.writeFileSync(stateContentsFile, JSON.stringify(computeContents()));
 }
 
 main().catch(err => {
