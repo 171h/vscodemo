@@ -147,7 +147,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           ref: ${{ needs.metadata.outputs.commit }}
-          token: ${{ secrets.CLOUDSOLVE_ACCESS }}
+          token: ${{ secrets.VSCODEMO_SUBMODULES_READ_TOKEN || github.token }}
           submodules: recursive
           persist-credentials: false
 
