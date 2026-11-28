@@ -10,12 +10,48 @@ import * as os from 'os';
 import * as path from 'path';
 import { stripVTControlCharacters } from 'util';
 import { extract } from 'tar';
+import { loadAll } from 'js-yaml';
 
 interface NpmPackageLock {
 	packages?: Record<string, {
 		version?: string;
 		integrity?: string;
 	}>;
+}
+
+interface PnpmDependency {
+	resolution: { integrity?: string };
+}
+
+export function readPnpmLockfile(lockFilePath: string): {
+	importers?: Record<string, { dependencies?: Record<string, { version: string }> }>;
+	packages: Record<string, PnpmDependency>;
+} {
+	const documents = loadAll(fs.readFileSync(lockFilePath, 'utf8')) as Array<ReturnType<typeof readPnpmLockfile> & { lockfileVersion?: string }>;
+	const lockfile = documents.findLast(document => document?.lockfileVersion);
+	if (!lockfile) {
+		throw new Error(`Invalid pnpm lockfile: ${lockFilePath}`);
+	}
+	return lockfile;
+}
+
+function getLockedPackage(directory: string, packageName: string) {
+	const pnpmLock = path.join(directory, 'pnpm-lock.yaml');
+	if (!fs.existsSync(pnpmLock)) {
+		// Imported extension bundles can still supply npm-generated metadata.
+		const npmLock = path.join(directory, 'package-lock.json');
+		return readNpmPackageLock(npmLock).packages?.[path.posix.join('node_modules', packageName)];
+	}
+
+	const { importers, packages } = readPnpmLockfile(pnpmLock);
+	const directVersion = importers?.['.']?.dependencies?.[packageName]?.version.split('(')[0];
+	const prefix = packageName + '@';
+	const candidates = Object.keys(packages).filter(key => key.startsWith(prefix));
+	const key = directVersion ? prefix + directVersion : candidates.length === 1 ? candidates[0] : undefined;
+	if (!key || !packages[key]) {
+		throw new Error(`[ensureNpmPackage] Cannot resolve a unique version of ${packageName} in ${pnpmLock}`);
+	}
+	return { version: key.slice(prefix.length), integrity: packages[key].resolution.integrity };
 }
 
 type NpmPackError = NodeJS.ErrnoException & Partial<SpawnSyncReturns<string | Buffer>>;
@@ -28,7 +64,7 @@ export interface EnsureNpmPackageOptions {
 
 /**
  * Materializes an npm package from the version recorded in the adjacent
- * package-lock.json when it is missing from node_modules.
+ * lockfile when it is missing from node_modules.
  */
 export function ensureNpmPackage(packageName: string, nodeModulesRoot = 'node_modules', options: EnsureNpmPackageOptions = {}): void {
 	const packageDir = path.join(nodeModulesRoot, ...packageName.split('/'));
@@ -36,11 +72,10 @@ export function ensureNpmPackage(packageName: string, nodeModulesRoot = 'node_mo
 		return;
 	}
 
-	const lockFilePath = path.join(path.dirname(nodeModulesRoot), 'package-lock.json');
-	const lockPackageKey = path.posix.join('node_modules', packageName);
-	const lockPackage = readNpmPackageLock(lockFilePath).packages?.[lockPackageKey];
+	const directory = path.dirname(nodeModulesRoot);
+	const lockPackage = getLockedPackage(directory, packageName);
 	if (!lockPackage?.version) {
-		throw new Error(`[ensureNpmPackage] Missing ${lockPackageKey} in ${lockFilePath}. Run npm install to refresh the lockfile.`);
+		throw new Error(`[ensureNpmPackage] Missing ${packageName} in the package lockfile for ${directory}`);
 	}
 
 	const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'vscode-npm-package-'));

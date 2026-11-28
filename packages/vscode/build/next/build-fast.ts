@@ -14,7 +14,7 @@ import { applyIncrementalClientChanges, mapWithConcurrency, MAX_CONCURRENT_FILE_
 const STATE_SCHEMA = 2;
 const BUILD_RECIPE = 4;
 const LOCK_STALE_AFTER_MS = 30_000;
-const BUILD_SCOPES = ['src', 'extensions', '.vscode/extensions', 'build', 'gulpfile.mjs', 'package.json', 'package-lock.json', '.nvmrc'];
+const BUILD_SCOPES = ['src', 'extensions', '.vscode/extensions', 'build', 'gulpfile.mjs', 'package.json', 'pnpm-lock.yaml', '.nvmrc'];
 const API_PROPOSALS_OUTPUT = 'src/vs/platform/extensions/common/extensionsApiProposals.ts';
 const EXTENSION_POINTS_OUTPUT = 'src/vs/workbench/services/extensions/common/extensionPoints.json';
 const EXTENSION_BUILD_ARGS = ['run', 'gulp', 'transpile-extensions', 'compile-extension-media'];
@@ -365,7 +365,7 @@ function isGlobalBuildInput(filePath: string): boolean {
 	return filePath.startsWith('build/')
 		|| filePath === 'gulpfile.mjs'
 		|| filePath === 'package.json'
-		|| filePath === 'package-lock.json'
+		|| filePath === 'pnpm-lock.yaml'
 		|| filePath === '.nvmrc';
 }
 

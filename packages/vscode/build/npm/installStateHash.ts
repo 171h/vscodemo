@@ -50,8 +50,6 @@ const packageJsonRelevantKeys = new Set([
 	'bundleDependencies',
 ]);
 
-const packageLockJsonIgnoredKeys = new Set(['version']);
-
 function normalizeFileContent(filePath: string): string {
 	const raw = fs.readFileSync(filePath, 'utf8');
 	const basename = path.basename(filePath);
@@ -65,18 +63,6 @@ function normalizeFileContent(filePath: string): string {
 			}
 		}
 		return JSON.stringify(filtered, null, '\t') + '\n';
-	}
-	if (basename === 'package-lock.json') {
-		const json = JSON.parse(raw);
-		for (const key of packageLockJsonIgnoredKeys) {
-			delete json[key];
-		}
-		if (json.packages?.['']) {
-			for (const key of packageLockJsonIgnoredKeys) {
-				delete json.packages[''][key];
-			}
-		}
-		return JSON.stringify(json, null, '\t') + '\n';
 	}
 	return raw;
 }

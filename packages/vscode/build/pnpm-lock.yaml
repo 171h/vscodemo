@@ -84,6 +84,9 @@ importers:
       '@types/gulp-sourcemaps':
         specifier: ^0.0.32
         version: 0.0.32
+      '@types/js-yaml':
+        specifier: 4.0.9
+        version: 4.0.9
       '@types/jws':
         specifier: ^3.2.10
         version: 3.2.10
@@ -156,6 +159,9 @@ importers:
       gulp-sort:
         specifier: ^2.0.0
         version: 2.0.0
+      js-yaml:
+        specifier: 4.3.2
+        version: 4.3.2
       jsonc-parser:
         specifier: ^2.3.0
         version: 2.3.0
@@ -637,6 +643,9 @@ packages:
 
   '@types/js-beautify@1.8.0':
     resolution: {integrity: sha512-/siF86XrwDKLuHe8l7h6NhrAWgLdgqbxmjZv9NvGWmgYRZoTipkjKiWb0SQHy/jcR+ee0GvbG6uGd+LEBMGNvA==}
+
+  '@types/js-yaml@4.0.9':
+    resolution: {integrity: sha512-k4MGaQl5TGo/iipqb2UDG2UwjXziSWkh0uysQelTlJpX1qGlpUZYm8PnO4DxG1qBomtJUdYJ6qR6xdIah10JLg==}
 
   '@types/jws@3.2.10':
     resolution: {integrity: sha512-cOevhttJmssERB88/+XvZXvsq5m9JLKZNUiGfgjUb5lcPRdV2ZQciU6dU76D/qXXFYpSqkP3PrSg4hMTiafTZw==}
@@ -2785,6 +2794,8 @@ snapshots:
   '@types/http-cache-semantics@4.0.4': {}
 
   '@types/js-beautify@1.8.0': {}
+
+  '@types/js-yaml@4.0.9': {}
 
   '@types/jws@3.2.10':
     dependencies:

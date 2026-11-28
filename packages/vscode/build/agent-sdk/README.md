@@ -45,20 +45,20 @@ The agent SDK work is a distinct concern from the VS Code packaging gulp graph. 
 
 ## Files
 
-- `agents/<sdk>/` — one folder per SDK we ship. Each contains a `package.json` (single dependency: the SDK's own npm package, pinned to an exact version) and a `package-lock.json` (full transitive graph). Folder name = SDK id = key under `product.agentSdks` = path segment in the CDN URL. The set of folders IS the SDK list — no parallel array to keep in sync.
+- `agents/<sdk>/` — one folder per SDK we ship. Each contains a `package.json` (single dependency: the SDK's own npm package, pinned to an exact version) and a `pnpm-lock.yaml` (full transitive graph). Folder name = SDK id = key under `product.agentSdks` = path segment in the CDN URL. The set of folders IS the SDK list — no parallel array to keep in sync.
 - `common.ts` — types, `getSdks()` (discovers SDKs from `agents/`), `getAgentMeta()` / `getSdkVersion()` (reads from `agents/<sdk>/package.json`, rejects `^`/`~` ranges), `getSdkTargetForBuild()` (`(vscodePlatform,
   arch, sdk) → npm-suffix`), `buildCdnUrl()` / `buildCdnUrlTemplate()`, `sha256OfFile()`, `parseFlags()` for CLI flag parsing, and `readAgentSdkResults()` for the gulpfile-side reader.
-- `package.ts` — `buildOne({ sdk, sdkTarget, outDir })`. Runs on any OS: copies `agents/<sdk>/{package.json,package-lock.json}` into a scratch dir, `npm ci` with `npm_config_libc/os/cpu` fetches the foreign platform binary verbatim from the locked graph, then node-tar+gzip with reproducible flags. Has a thin CLI at bottom.
+- `package.ts` — `buildOne({ sdk, sdkTarget, outDir })`. Runs on any OS: copies `agents/<sdk>/{package.json,pnpm-lock.yaml,pnpm-workspace.yaml}` into a scratch dir, `pnpm install --frozen-lockfile` with `--libc`, `--os` and `--cpu` fetches the foreign platform binary verbatim from the locked graph, then node-tar+gzip with reproducible flags. Has a thin CLI at bottom.
 - `upload.ts` — `uploadOne(...)`. HEAD-then-decide: absent → upload; matching sha → skip (idempotent re-runs); different / no-metadata sha → fail loud, refusing to overwrite content-addressed history. Thin CLI.
 - `produce.ts` — pipeline-step entry. For one `(vscode-platform, arch)`, iterates the SDKs in parallel, calls `buildOne` + `uploadOne` for each that applies, writes results to `AGENT_SDK_RESULTS_FILE`, and emits `##vso[task.setvariable]` so downstream pipeline steps see the path.
 
 ## What ends up in a tarball
 
-`npm ci --ignore-scripts --omit=peer`, then the whole `node_modules/` tarred. `--omit=peer` is the load-bearing flag.
+`pnpm install --frozen-lockfile --ignore-scripts`, then the runtime packages are archived. `autoInstallPeers: false` is the load-bearing flag.
 
 npm 7+ installs `peerDependencies` automatically, so claude's lockfile carries 100 packages the agent host never loads: `@modelcontextprotocol/sdk`, `zod`, `ajv` and their transitive graph. The SDK inlines all of that into `sdk.mjs` at publish time. `sdk.mjs` statically imports node builtins and nothing else, and the one external module it resolves at runtime is its own native binary package.
 
-On the VS Code side, `@modelcontextprotocol/sdk` is only ever `import type`, so TypeScript erases it. `zod` is not: `claudeJsonSchemaToZod.ts` imports `z` at runtime to build the raw shapes it hands to `sdk.tool()`. That zod is VS Code's own dependency (root `package.json`, shipped in the product), and the objects flow *into* the SDK. Nothing resolves zod out of the downloaded tree. That is the invariant `--omit=peer` needs, and it is weaker than "unused".
+On the VS Code side, `@modelcontextprotocol/sdk` is only ever `import type`, so TypeScript erases it. `zod` is not: `claudeJsonSchemaToZod.ts` imports `z` at runtime to build the raw shapes it hands to `sdk.tool()`. That zod is VS Code's own dependency (root `package.json`, shipped in the product), and the objects flow *into* the SDK. Nothing resolves zod out of the downloaded tree. That is the invariant `autoInstallPeers: false` needs, and it is weaker than "unused".
 
 With the peers omitted, a claude tarball is exactly two packages, `@anthropic-ai/claude-agent-sdk` and the one `claude-agent-sdk-<target>` binary package, both pinned to the SDK version.
 
@@ -66,11 +66,11 @@ The point isn't size (the peers are ~4% of a ~90MB tarball). It's that the tarba
 
 `--omit=optional` would be a very different flag: the native binary ships as an *optional* dependency, and `findMissingNativeOptionalDep` exists to catch it going missing.
 
-codex declares no peers at all, so the flag is inert there — its tarball bytes are unchanged.
+The Codex SDK declares no peer dependencies.
 
 ### Keeping the assumption honest
 
-That the SDK inlines its peers is an implementation detail Anthropic never promised; the `peerDependencies` block says the opposite. And `--omit=peer` applies to every SDK, including any added later, so the check that justifies it can't be special-cased to one.
+That the SDK inlines its peers is an implementation detail Anthropic never promised; the `peerDependencies` block says the opposite. And `autoInstallPeers: false` applies to every SDK, including any added later, so the check that justifies it can't be special-cased to one.
 
 `verifyStagedTree` in `package.ts` runs against the finished tree, just before it is tarred, and nothing in it is conditioned on which SDK is being built:
 
@@ -79,7 +79,7 @@ That the SDK inlines its peers is an implementation detail Anthropic never promi
 
 Step 2 needs the one piece of per-SDK knowledge in the file, since no manifest field describes it: claude ships a single binary at the root of its platform package, codex fills a `vendor/<rust-triple>/bin/` directory. `listPlatformBinaries` is the only place that encodes those layouts, and `chmodPlatformBinaries` reads from the same function, so the chmod and the assertion cannot disagree about where the binaries are.
 
-An SDK added under `agents/` with no entry in `listPlatformBinaries` yields no binaries, and step 2 fails the build naming the function to edit. That is the mandatory-per-SDK guard: a new folder cannot inherit `--omit=peer` unchecked.
+An SDK added under `agents/` with no entry in `listPlatformBinaries` yields no binaries, and step 2 fails the build naming the function to edit. That is the mandatory-per-SDK guard: a new folder cannot inherit `autoInstallPeers: false` unchecked.
 
 The import probe deliberately does not exercise SDK-specific APIs. An earlier version called `tool()` and `createSdkMcpServer()` with a zod shape to catch a peer resolved lazily inside those calls, but that meant hardcoding one SDK's call shape into the build, and the packaging step is the wrong place for it. A peer that comes back will almost certainly come back as a static import, which the plain import catches. The lazy resolution that does exist in `sdk.mjs` today is for the native binary, and step 2 covers that.
 
@@ -88,13 +88,13 @@ Both steps are cross-target safe: `sdk.mjs` is platform-independent JS and impor
 ## Bumping an SDK version
 
 1. Choose the requested exact version (normally the current npm `latest`; agent SDK updates are not subject to a package-age embargo), then edit the `dependencies` version in `build/agent-sdk/agents/<sdk>/package.json`.
-2. From that directory: `npm install --package-lock-only --ignore-scripts` to refresh `package-lock.json`.
+2. From that directory: `pnpm install --lockfile-only --ignore-scripts` to refresh `pnpm-lock.yaml`.
 3. Also bump the matching `devDependencies` entry in repo-root `package.json` (the runtime imports types from that copy) so the shipped types and the build-time pin stay in lockstep.
-4. `npm install` at repo root to refresh the root lockfile.
+4. `pnpm install` at repo root to refresh the root lockfile.
 5. Commit all four edits together.
 
 The `test/versionSync.test.ts` build test (run by `cd build && npm run
-test` in PR CI) enforces step 3: it fails if an SDK's `agents/<sdk>` `package.json` pin, its `package-lock.json`, and the repo-root `devDependencies` pin ever fall out of lockstep.
+test` in PR CI) enforces step 3: it fails if an SDK's `agents/<sdk>` `package.json` pin, its `pnpm-lock.yaml`, and the repo-root `devDependencies` pin (when present) fall out of lockstep.
 
 The next pipeline run rebuilds + uploads each platform tarball at the new content-addressed CDN path and re-stamps each `product.json` with the new `urlTemplate` pointing at the bumped version.
 

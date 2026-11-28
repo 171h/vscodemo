@@ -33,8 +33,9 @@ function createFixture(t: TestContext, fromLockfile: boolean) {
 		targetDir,
 		materialize: (options: EnsureNpmPackageOptions, expectedIntegrity = integrity) => {
 			if (fromLockfile) {
-				fs.writeFileSync(path.join(root, 'package-lock.json'), JSON.stringify({
-					packages: { [`node_modules/${packageName}`]: { version, integrity: expectedIntegrity } }
+				fs.writeFileSync(path.join(root, 'pnpm-lock.yaml'), JSON.stringify({
+					lockfileVersion: '9.0',
+					packages: { [`${packageName}@${version}`]: { resolution: { integrity: expectedIntegrity } } }
 				}));
 				ensureNpmPackage(packageName, nodeModulesRoot, options);
 			} else {

@@ -8,7 +8,7 @@ From the VS Code repository:
 
 1. Build `@vscode/markdown-editor` and `@vscode/web-editors` in the adjacent
    `vscode-packages` checkout.
-2. Run `npm install` and `npm run build` in this folder, then run `npm install`
+2. Run `pnpm install --ignore-workspace --frozen-lockfile` and `pnpm run build` in this folder, then run `pnpm install --ignore-workspace --frozen-lockfile`
    in `extensions/markdown-language-features`.
 3. Start the **Markdown Code Block Editor Demo** launch configuration.
 4. Open `checkbox-count-demo.md` with the Markdown editor.

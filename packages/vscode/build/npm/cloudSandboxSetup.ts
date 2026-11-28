@@ -66,7 +66,7 @@ function setupFingerprint(nodeVersion: string): string {
 	const hash = createHash('sha256')
 		.update(JSON.stringify([process.env.GITHUB_ENVIRONMENT_ID, nodeVersion, process.arch]));
 	for (const file of [
-		'.nvmrc', '.npmrc', 'remote/.npmrc', 'build/npm/gyp/package.json', 'build/npm/gyp/package-lock.json',
+		'.nvmrc', '.npmrc', 'remote/.npmrc', 'build/npm/gyp/package.json', 'build/npm/gyp/pnpm-lock.yaml',
 		'build/npm/cloudSandbox.ts', 'build/npm/cloudSandboxSetup.ts', 'build/npm/preinstall.ts',
 	]) {
 		hash.update(file).update(fs.readFileSync(path.join(root, file)));
@@ -109,7 +109,7 @@ if (isCloudSandbox()) {
 			fs.mkdirSync(path.dirname(stateFile), { recursive: true });
 			fs.writeFileSync(stateFile, fingerprint);
 		}
-		console.log('Cloud Sandbox prerequisites are ready. npm install and npm ci can now build native dependencies.');
+		console.log('Cloud Sandbox prerequisites are ready. pnpm run install-fast can now build native dependencies.');
 	} finally {
 		release();
 	}

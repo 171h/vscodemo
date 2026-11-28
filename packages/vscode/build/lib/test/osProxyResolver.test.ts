@@ -9,6 +9,7 @@ import * as os from 'os';
 import * as path from 'path';
 import { suite, test } from 'node:test';
 import { create } from 'tar';
+import { readPnpmLockfile } from '../npmPackage.ts';
 import { ensureOSProxyResolverPlatformPackage, getOSProxyResolverExcludeFilter, getOSProxyResolverPlatformFiles, osProxyResolverPlatforms } from '../osProxyResolver.ts';
 
 suite('osProxyResolver', () => {
@@ -71,10 +72,10 @@ suite('osProxyResolver', () => {
 
 	// Fails when a version bump adds a platform package, which is how the musl binaries first leaked into the RPM.
 	test('accounts for every platform package in the lockfile', () => {
-		const lockFilePath = path.join(import.meta.dirname, '..', '..', '..', 'package-lock.json');
-		const lockFile = JSON.parse(fs.readFileSync(lockFilePath, 'utf8'));
+		const lockFilePath = path.join(import.meta.dirname, '..', '..', '..', 'pnpm-lock.yaml');
+		const lockFile = readPnpmLockfile(lockFilePath);
 		const lockedPlatforms = Object.keys(lockFile.packages)
-			.map(key => /(?:^|\/)node_modules\/@vscodium\/os-proxy-resolver-(?<platform>.+)$/.exec(key)?.groups?.platform)
+			.map(key => /^@vscodium\/os-proxy-resolver-(?<platform>[^@]+)@/.exec(key)?.groups?.platform)
 			.filter(platform => platform !== undefined)
 			.sort();
 
@@ -86,10 +87,11 @@ suite('osProxyResolver', () => {
 		const nodeModulesRoot = path.join(repoRoot, 'node_modules');
 		try {
 			fs.mkdirSync(nodeModulesRoot, { recursive: true });
-			fs.writeFileSync(path.join(repoRoot, 'package-lock.json'), JSON.stringify({
+			fs.writeFileSync(path.join(repoRoot, 'pnpm-lock.yaml'), JSON.stringify({
+				lockfileVersion: '9.0',
 				packages: {
-					'node_modules/@vscodium/os-proxy-resolver-darwin-x64': {
-						version: '0.2.0',
+					'@vscodium/os-proxy-resolver-darwin-x64@0.2.0': {
+						resolution: {},
 					}
 				}
 			}));

@@ -200,7 +200,7 @@ async function main() {
 
 	if (commandFiles.length === 0) {
 		console.error('No .commands.json files found' + (filter ? ` matching "${filter}"` : ''));
-		console.error('Run "npm run generate" first to compile scenarios.');
+		console.error('Run "pnpm run generate" first to compile scenarios.');
 		process.exit(1);
 	}
 

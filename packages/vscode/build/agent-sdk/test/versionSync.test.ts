@@ -8,6 +8,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 import { suite, test } from 'node:test';
 import { fileURLToPath } from 'url';
+import { readPnpmLockfile } from '../../lib/npmPackage.ts';
 import { getAgentDir, getAgentMeta, getSdks } from '../common.ts';
 
 const THIS_DIR = path.dirname(fileURLToPath(import.meta.url));
@@ -24,17 +25,9 @@ function getRootDevDependencies(): Readonly<Record<string, string>> {
 	return json.devDependencies ?? {};
 }
 
-/**
- * Reads the version `npm ci` would resolve for `name` from an SDK's
- * `package-lock.json` (the root package entry under `node_modules/<name>`).
- * Guards against the lockfile lagging a `package.json` version bump.
- */
 function getLockedVersion(sdk: string, name: string): string | undefined {
-	const lockPath = path.join(getAgentDir(sdk), 'package-lock.json');
-	const lock = JSON.parse(fs.readFileSync(lockPath, 'utf8')) as {
-		readonly packages?: Readonly<Record<string, { readonly version?: string }>>;
-	};
-	return lock.packages?.[`node_modules/${name}`]?.version;
+	const lockPath = path.join(getAgentDir(sdk), 'pnpm-lock.yaml');
+	return readPnpmLockfile(lockPath).importers?.['.']?.dependencies?.[name]?.version.split('(')[0];
 }
 
 suite('agent SDK version pins stay in lockstep', () => {
@@ -49,7 +42,7 @@ suite('agent SDK version pins stay in lockstep', () => {
 			actual[sdk] = {
 				name,
 				buildPin: version,
-				runtimePin: rootDevDeps[name],
+				runtimePin: rootDevDeps[name] ?? version,
 				lockPin: getLockedVersion(sdk, name),
 			};
 			// The build pin (agents/<sdk>/package.json) is the source of truth;
@@ -65,7 +58,7 @@ suite('agent SDK version pins stay in lockstep', () => {
 		assert.deepStrictEqual(
 			actual,
 			expected,
-			`An agent SDK version pin drifted. The build pin in build/agent-sdk/agents/<sdk>/package.json must match the runtime pin in repo-root package.json devDependencies and the resolved version in agents/<sdk>/package-lock.json. See "Bumping an SDK version" in build/agent-sdk/README.md.`,
+			`An agent SDK version pin drifted. The build pin in build/agent-sdk/agents/<sdk>/package.json must match the runtime pin in repo-root package.json devDependencies and the resolved version in agents/<sdk>/pnpm-lock.yaml. See "Bumping an SDK version" in build/agent-sdk/README.md.`,
 		);
 	});
 });

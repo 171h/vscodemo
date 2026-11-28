@@ -11,18 +11,18 @@
  * "Agent SDK: build + upload" pipeline step; the CLI form is for local
  * one-off builds during development.
  *
- * Runs on any OS — `npm install` with `npm_config_libc/os/cpu` set fetches
+ * Runs on any OS — `pnpm install` with explicit platform arguments fetches
  * the foreign platform's pre-built binary package as-is from the registry,
  * no compilation involved. The tarball is then `tar`'d on whatever host is
  * doing the packaging. Each `(sdk, target)` pair has exactly one producer
  * per pipeline run (no cross-host race), so we don't need byte-identical
  * tarballs across OSes — only across re-runs on the same host, which the
- * same npm install + same tar version produces naturally.
+ * same pnpm install + same tar version produces naturally.
  *
  * SDK version pinning:
  *   - Pinned in `agents/<sdk>/package.json` (`getAgentMeta`), with the
- *     `package-lock.json` alongside it fixing the transitive graph.
- *   - Peer dependencies are omitted from the install (see `npmCi`), so the
+ *     `pnpm-lock.yaml` alongside it fixing the transitive graph.
+ *   - Peer dependencies are omitted from the install (see `installSdkDependencies`), so the
  *     tarball is a function of the SDK version and target alone. A peer bump
  *     in the lockfile can no longer change the bytes at a CDN path that is
  *     already published.
@@ -59,7 +59,7 @@ export interface IBuildArgs {
 
 /**
  * Build one tarball. Copies the SDK's pinned `agents/<sdk>/{package.json,
- * package-lock.json}` into a scratch dir, runs `npm ci` against the
+ * pnpm-lock.yaml}` into a scratch dir, runs `pnpm install` against the
  * lockfile (byte-deterministic dep graph), chmods+normalises+tars the
  * result. Returns the produced `.tgz` path and its sha256.
  *
@@ -73,20 +73,12 @@ export async function buildOne(args: IBuildArgs): Promise<IBuildResult> {
 
 	const stagingDir = fs.mkdtempSync(path.join(os.tmpdir(), 'agent-sdk-pkg-'));
 	try {
-		// Copy the pinned package.json + package-lock.json into the scratch
-		// dir. `npm ci` errors out if a node_modules is already present, so
-		// the scratch dir starts clean.
-		fs.copyFileSync(path.join(agentDir, 'package.json'), path.join(stagingDir, 'package.json'));
-		fs.copyFileSync(path.join(agentDir, 'package-lock.json'), path.join(stagingDir, 'package-lock.json'));
+		for (const file of ['package.json', 'pnpm-lock.yaml', 'pnpm-workspace.yaml']) {
+			fs.copyFileSync(path.join(agentDir, file), path.join(stagingDir, file));
+		}
 
 		console.log(`[${SCRIPT}] Building ${packageName}@${sdkVersion} for ${args.sdkTarget} in ${stagingDir}`);
-
-		const { os: targetOs, cpu, libc } = parseTargetTriple(args.sdkTarget);
-		const npmEnv: NodeJS.ProcessEnv = { npm_config_os: targetOs, npm_config_cpu: cpu };
-		if (libc) {
-			npmEnv.npm_config_libc = libc;
-		}
-		npmCi(stagingDir, npmEnv);
+		installSdkDependencies(stagingDir, parseTargetTriple(args.sdkTarget));
 
 		const nodeModulesDir = path.join(stagingDir, 'node_modules');
 
@@ -100,7 +92,7 @@ export async function buildOne(args: IBuildArgs): Promise<IBuildResult> {
 		// See https://github.com/microsoft/vscode/pull/323881.
 		const missingNativeDep = findMissingNativeOptionalDep(nodeModulesDir, packageName, args.sdkTarget);
 		if (missingNativeDep) {
-			throw new Error(`[${SCRIPT}] npm ci left ${packageName}@${sdkVersion} without its native package '${missingNativeDep}' for target ${args.sdkTarget} — the optional dependency was silently skipped. Refusing to build a binary-less tarball; re-run to re-fetch it.`);
+			throw new Error(`[${SCRIPT}] pnpm install left ${packageName}@${sdkVersion} without its native package '${missingNativeDep}' for target ${args.sdkTarget} — the optional dependency was silently skipped. Refusing to build a binary-less tarball; re-run to re-fetch it.`);
 		}
 
 		chmodPlatformBinaries(nodeModulesDir, args.sdk, args.sdkTarget);
@@ -181,8 +173,7 @@ function chmodPlatformBinaries(nodeModulesDir: string, sdk: Sdk, sdkTarget: stri
 /**
  * Checks the staged tree the way the agent host will consume it, before the
  * bytes become immutable on the CDN. Applies to every SDK: nothing here is
- * conditioned on which one, so a new folder under `agents/` can't inherit
- * `--omit=peer` unchecked. See "Keeping the assumption honest" in README.md.
+ * conditioned on which one, so a new folder under `agents/` can't skip peer installation unchecked. See "Keeping the assumption honest" in README.md.
  */
 function verifyStagedTree(sdk: Sdk, stagingDir: string, sdkTarget: string, sdkVersion: string): void {
 	const nodeModulesDir = path.join(stagingDir, 'node_modules');
@@ -247,7 +238,7 @@ function assertStagedBinary(binaryPath: string, context: string): void {
 const PROBE_TIMEOUT_MS = 2 * 60 * 1000;
 
 /**
- * Imports the packaged entry point with the peers absent (see `npmCi`).
+ * Imports the packaged entry point with the peers absent (see `installSdkDependencies`).
  *
  * The SDK inlines MCP, zod and ajv today but never promised to, and its
  * `peerDependencies` block says otherwise. If a future version static-imports
@@ -272,40 +263,24 @@ function verifySdkLoads(stagingDir: string, entry: string, context: string): voi
 		throw new Error(`[${SCRIPT}] ${context}: load probe failed to spawn: ${result.error.message}`);
 	}
 	if (result.status !== 0) {
-		throw new Error(`[${SCRIPT}] ${context}: does not load with its peerDependencies omitted (probe exited ${result.status}; see output above). It likely started importing a peer such as '@modelcontextprotocol/sdk' or 'zod'. Either drop '--omit=peer' from npmCi or add that package as a real dependency in build/agent-sdk/agents/<sdk>/package.json.`);
+		throw new Error(`[${SCRIPT}] ${context}: does not load with its peerDependencies omitted (probe exited ${result.status}; see output above). It likely started importing a peer such as '@modelcontextprotocol/sdk' or 'zod'. Either enable automatic peer installation or add that package as a real dependency in build/agent-sdk/agents/<sdk>/package.json.`);
 	}
 }
 
-function npmCi(workDir: string, env: NodeJS.ProcessEnv): void {
-	// `npm ci` rather than `npm install`: installs the exact graph from the
-	// committed package-lock.json without resolving versions, which is what
-	// makes the tarball bytes reproducible across runs.
-	// `--ignore-scripts` blocks any pre/postinstall the SDK or its deps ship.
-	// `--omit=peer` drops the auto-installed peerDependencies, which the agent
-	// host never loads out of the tarball. That makes the bytes a function of
-	// (SDK version, target) alone, so a transitive peer bump can no longer
-	// change the content at an already-published CDN path. That was the failure
-	// mode of https://github.com/microsoft/vscode/pull/334094.
-	// `verifyStagedTree` keeps the "never loads them" claim honest; README.md
-	// has the long version.
-	// Unlike `--omit=optional`, this does not touch the native binary package.
-	// On Windows, npm is a `.cmd` shim. Two things matter:
-	//   1. The explicit `.cmd` suffix — Node won't resolve PATHEXT.
-	//   2. `shell: true` — since Node 20 (CVE-2024-27980) child_process
-	//      refuses to spawn .cmd/.bat without it.
-	const isWindows = process.platform === 'win32';
-	const npm = isWindows ? 'npm.cmd' : 'npm';
-	const result = spawnSync(npm, ['ci', '--ignore-scripts', '--omit=peer'], {
+function installSdkDependencies(workDir: string, target: ReturnType<typeof parseTargetTriple>): void {
+	// The standalone pnpm workspace disables automatic peer installation.
+	const args = ['install', '--frozen-lockfile', '--prod', '--ignore-scripts', '--node-linker=hoisted',
+		'--os', target.os, '--cpu', target.cpu, ...(target.libc ? ['--libc', target.libc] : [])];
+	const result = spawnSync('pnpm', args, {
 		cwd: workDir,
-		env: { ...process.env, ...env },
 		stdio: 'inherit',
-		shell: isWindows,
+		shell: process.platform === 'win32',
 	});
 	if (result.error) {
-		throw new Error(`[${SCRIPT}] npm ci failed to spawn: ${result.error.message}`);
+		throw result.error;
 	}
 	if (result.status !== 0) {
-		throw new Error(`[${SCRIPT}] npm ci exited ${result.status}`);
+		throw new Error(`[${SCRIPT}] pnpm install exited ${result.status}`);
 	}
 }
 
@@ -322,6 +297,7 @@ async function buildTarball(stagingDir: string, outTgz: string): Promise<void> {
 			gzip: { level: 9 },
 			portable: true, // omit user/group names and similar host-specific metadata
 			mtime: new Date(0),
+			filter: name => !/^node_modules\/[.]/.test(name.replaceAll('\\', '/')),
 		},
 		['node_modules'],
 	);

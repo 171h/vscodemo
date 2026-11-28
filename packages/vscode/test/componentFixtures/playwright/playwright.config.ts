@@ -19,7 +19,7 @@ export default defineConfig({
 		trace: { mode: 'retain-on-failure', snapshots: false },
 	},
 	webServer: {
-		command: 'npx component-explorer serve -p ../component-explorer.json --background --attach -vv',
+		command: 'pnpm exec component-explorer serve -p ../component-explorer.json --background --attach -vv',
 		cwd: __dirname,
 		wait: {
 			stdout: /current: http:\/\/localhost:(?<component_explorer_port>\d+)\/___explorer/,

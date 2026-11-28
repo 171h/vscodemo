@@ -11,13 +11,13 @@
  * `product.json` at packaging time.
  *
  * Source of truth for the SDK list and version pins:
- *   `build/agent-sdk/agents/<sdk>/{package.json,package-lock.json}`.
+ *   `build/agent-sdk/agents/<sdk>/{package.json,pnpm-lock.yaml}`.
  * Each subdirectory under `agents/` is one SDK. The folder name is the
  * SDK id (the key under `product.agentSdks`); the `package.json` names
  * exactly one npm dependency (the SDK's own package) and its exact
- * version; the `package-lock.json` pins the full transitive graph for
- * byte-deterministic `npm ci`. Add an SDK by adding a folder, run
- * `npm install` inside it once to generate the lockfile, commit both.
+ * version; the `pnpm-lock.yaml` pins the full transitive graph for
+ * byte-deterministic `pnpm install --frozen-lockfile`. Add an SDK by adding a folder, run
+ * `pnpm install` inside it once to generate the lockfile, commit both.
  *
  * `getSdkTargetForBuild()` hard-codes the
  * `(vscodePlatform, arch, sdk) → sdkTarget` table; the SDK's own npm
@@ -32,7 +32,7 @@ import { fileURLToPath } from 'url';
 
 const THIS_DIR = path.dirname(fileURLToPath(import.meta.url));
 
-/** Root of the per-SDK `{package.json, package-lock.json}` directories. */
+/** Root of the per-SDK `{package.json, pnpm-lock.yaml}` directories. */
 export const AGENTS_DIR = path.join(THIS_DIR, 'agents');
 
 /**
@@ -66,7 +66,7 @@ export function getSdks(): readonly Sdk[] {
 export function getAgentDir(sdk: Sdk): string {
 	const dir = path.join(AGENTS_DIR, sdk);
 	if (!fs.existsSync(dir)) {
-		throw new Error(`Unknown SDK '${sdk}': no directory at ${dir}. Add a folder under build/agent-sdk/agents/ with a package.json + package-lock.json.`);
+		throw new Error(`Unknown SDK '${sdk}': no directory at ${dir}. Add a folder under build/agent-sdk/agents/ with a package.json + pnpm-lock.yaml.`);
 	}
 	return dir;
 }
@@ -83,7 +83,7 @@ let _agentMetaCache: Map<Sdk, { name: string; version: string }> | undefined;
  *
  * The agent's `package.json` MUST declare exactly one dependency (the SDK's
  * own npm package) at an exact version — no `^` / `~` ranges. Ranges
- * would let `npm install` resolve different versions across runs, which
+ * would let `pnpm install` resolve different versions across runs, which
  * the CDN's HEAD-then-fail upload rejects.
  */
 export function getAgentMeta(sdk: Sdk): { name: string; version: string } {
