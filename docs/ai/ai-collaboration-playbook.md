@@ -27,7 +27,7 @@
 | 宿主源码、产品配置或上游升级 | 检查 `packages/vscode` 直接修改与上游基线，运行 `pnpm dev:install` 和适用的源码测试。按影响运行 `pnpm build` 或 `pnpm build:assets`，发行准备可用 `pnpm build:prepare` 验证 |
 | Ribbon 功能与贡献契约 | 运行受影响的上游测试，并在开发宿主验证扩展声明、命令触发和布局。交互变更按影响验证窗口宽度、浅色/深色/高对比度、键盘与焦点，以及弹层关闭后的资源释放 |
 
-按改动范围组合检查。纯文档改动适用文档检查。评审以当前 PR 的实际提交和标题、描述为准，核对适用的本地验证与 GitHub 检查。指向 main 的 PR 自动运行 [PR Gate](../../.github/workflows/pr-gate.yml)，汇总工作区测试、文档、类型检查和 Windows x64 产物及回归测试。所有必需作业均须成功。main 的[门禁规则集](../../.github/rulesets/main-pr-gate.json)要求通过检查。仓库管理员可在 GitHub PR 页面手动绕过该规则集。[分支保护规则集](../../.github/rulesets/main-pr-protection.json)要求解决评审会话并通过 PR 合入。Windows 构建依赖私有 CloudSolve 子模块，外部贡献经维护者审查后在本仓库分支运行。授权协作者手动触发的 [PR Build](https://github.com/171h/vscodemo/blob/main/.github/workflows/pr-build.yml) 使用 PR 提交执行 Windows x64 产物验证。`@magic-ci-bot build` 评论会触发该构建，获得授权后方可发送。发行平台与打包验证以[发行工作流](https://github.com/171h/vscodemo/blob/main/.github/workflows/release-vscode.yml)为准。
+按改动范围组合检查。纯文档改动适用文档检查。评审以当前 PR 的实际提交和标题、描述为准，核对适用的本地验证与 GitHub 检查。[持续集成](../guide/index.md#持续集成)列出各作业的触发条件与验证范围。汇总检查 `VSCodemo PR Gate` 要求所有适用的作业成功。PR 和合并队列必须通过平台产物矩阵与 Windows ARM64 原生冒烟测试，推送至 `main` 时无需重复打包。main 的[门禁规则集](../../.github/rulesets/main-pr-gate.json)要求通过检查。仓库管理员可在 GitHub PR 页面手动绕过该规则集。[分支保护规则集](../../.github/rulesets/main-pr-protection.json)要求解决评审会话并通过 PR 合入。平台打包依赖私有 CloudSolve 子模块，外部贡献经维护者审查后在本仓库分支运行。授权协作者手动触发的 [PR Build](https://github.com/171h/vscodemo/blob/main/.github/workflows/pr-build.yml) 使用 PR 提交执行 Windows x64 产物验证。`@magic-ci-bot build` 评论会触发该构建，获得授权后方可发送。发行平台与打包验证以[发行工作流](https://github.com/171h/vscodemo/blob/main/.github/workflows/release-vscode.yml)为准。
 
 适用检查失败时列为必须修复。必需检查缺失、尚未完成或受环境限制时如实记录原因，并暂缓给出可合并结论。
 
@@ -54,7 +54,8 @@
 
 ### 4.2 输出与修复闭环
 
-- 按「🔴 必须修复」「🟡 建议改进」「🟢 积极观察」输出中文评审。必须修复项给出文件、位置、影响和验证方式。获得 PR 写入授权时，将结论发布到该 PR 的 review 或评论。
+- 按「🔴 必须修复」「🟡 建议改进」「🟢 积极观察」输出中文评审。必须修复项给出文件、位置、影响和验证方式。
+- 用户要求评审已明确的 PR 时，默认在该 PR 提交 GitHub review，并把可定位的问题附在对应 diff 行。用户可指定仅在对话中评审。发布成功后，在对话中提供 review 链接。若无法发布，在对话中给出完整意见和具体原因。
 - 给出可直接采用的中文 Conventional Commits PR 标题、匹配的提交标题及正文建议。存在阻塞时基于修复后的内容拟写，并说明合入前须解决的事项。
 - 处理意见前先核实。逐项修复属实的独立问题并分别提交，其他意见说明依据。获得授权时在 PR 回复并解决讨论。按同一范围重新验证和评审，直到阻塞项关闭，再判断合并条件。
 

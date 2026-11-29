@@ -7,22 +7,220 @@ on:
   merge_group:
     branches: [main]
     types: [checks_requested]
+  push:
+    branches: [main]
 
 permissions:
   contents: read
 
 concurrency:
-  group: pr-gate-${{ github.event.pull_request.number || github.ref }}
+  group: pr-gate-${{ github.event_name }}-${{ github.event_name == 'push' && github.sha || github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
 jobs:
-  quality:
-    name: Workspace tests and type checks
+  configuration:
+    name: Workflow and shell syntax
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Validate GitHub Actions workflows
+        run: |
+          archive="$RUNNER_TEMP/actionlint.tar.gz"
+          curl --fail --silent --show-error --location --retry 3 \
+            https://github.com/rhysd/actionlint/releases/download/v1.7.12/actionlint_1.7.12_linux_amd64.tar.gz \
+            --output "$archive"
+          echo "8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8  $archive" | sha256sum --check
+          tar -xzf "$archive" -C "$RUNNER_TEMP" actionlint
+          "$RUNNER_TEMP/actionlint" -color
+      - name: Validate packaging shell scripts
+        shell: bash
+        run: git ls-files -z -- 'packages/vscodium/*.sh' | xargs -0 -r -n 1 bash -n
+
+  workspace:
+    name: Workspace / ${{ matrix.name }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Tools (Linux)
+            runner: ubuntu-24.04
+            script: test
+          - name: Tools (Windows)
+            runner: windows-2022
+            script: test
+          - name: Documentation
+            runner: ubuntu-24.04
+            script: docs:build
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-ci
+      - run: pnpm run ${{ matrix.script }}
+
+  host-checks:
+    name: Host / ${{ matrix.name }}
     runs-on: ubuntu-24.04
     timeout-minutes: 45
-    env:
-      PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1'
-      VSCODE_SKIP_REMOTE_DEPENDENCIES: '1'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Client types
+            directory: .
+            script: dev:typecheck
+          - name: Build types
+            directory: packages/vscode/build
+            script: typecheck
+          - name: Build script tests
+            directory: .
+            script: test:build-scripts
+          - name: Extension API declarations
+            directory: packages/vscode
+            script: vscode-dts-compile-check
+          - name: Ribbon styles
+            directory: .
+            script: check:stylelint
+            target: src/vs/workbench/browser/parts/ribbon
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-ci
+        with:
+          host: 'true'
+      - run: pnpm run ${{ matrix.script }} ${{ matrix.target }}
+        working-directory: ${{ matrix.directory }}
+
+  node-tests:
+    name: Node unit tests / ${{ matrix.name }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 50
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Linux
+            runner: ubuntu-24.04
+          - name: Windows
+            runner: windows-2022
+          - name: macOS
+            runner: macos-15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-ci
+        with:
+          host: 'true'
+      - name: Transpile the test sources
+        run: pnpm dev:transpile
+      - name: Run host policy unit tests
+        shell: bash
+        run: |
+          pnpm test:node \
+            --run src/vs/platform/policy/test/node/nativeManagedSettingsService.test.ts \
+            --run src/vs/platform/policy/test/common/policy.test.ts \
+            --run src/vs/platform/policy/test/common/managedSettingsFreshness.test.ts \
+            --run src/vs/platform/policy/test/common/fileManagedSettingsService.test.ts \
+            --run src/vs/platform/policy/test/common/copilotManagedSettings.test.ts
+
+  browser-tests:
+    name: Browser unit tests / ${{ matrix.browser }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 50
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [chromium, webkit]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-ci
+        with:
+          host: 'true'
+      - name: Install Playwright browser and system dependencies
+        working-directory: packages/vscode
+        run: pnpm exec playwright install --with-deps ${{ matrix.browser }}
+      - name: Transpile the test sources
+        run: pnpm dev:transpile
+      - name: Run Ribbon and issue reporter regression tests
+        run: |
+          pnpm test:browser-no-install --browser ${{ matrix.browser }} \
+            --run src/vs/workbench/test/browser/parts/ribbon/ribbonPart.test.ts \
+            --run src/vs/workbench/contrib/issue/test/browser/baseIssueReporterService.test.ts \
+            --tfs 'VSCodemo browser unit tests'
+      - name: Upload browser test diagnostics
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: browser-unit-${{ matrix.browser }}
+          overwrite: true
+          path: |
+            test-results/
+            packages/vscode/.build/logs/browser-unit-stall/
+          if-no-files-found: ignore
+          retention-days: 7
+
+  packages:
+    name: PR build / ${{ matrix.name }}
+    # Forks run the source checks without the private CloudSolve checkout.
+    if: >-
+      ${{
+        github.event_name == 'merge_group' ||
+        (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository)
+      }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Windows x64
+            platform: windows
+            arch: x64
+            runner: windows-2022
+          - name: Windows ARM64
+            platform: windows
+            arch: arm64
+            runner: windows-2022
+          - name: macOS x64
+            platform: osx
+            arch: x64
+            runner: macos-15-intel
+          - name: macOS ARM64
+            platform: osx
+            arch: arm64
+            runner: macos-15
+          - name: Linux x64
+            platform: linux
+            arch: x64
+            runner: ubuntu-22.04
+          - name: Linux ARM64
+            platform: linux
+            arch: arm64
+            runner: ubuntu-24.04-arm
+    uses: ./.github/workflows/pr-build.yml
+    with:
+      commit: ${{ github.sha }}
+      pr_number: ${{ github.event.pull_request.number || 0 }}
+      platform: ${{ matrix.platform }}
+      arch: ${{ matrix.arch }}
+      runner: ${{ matrix.runner }}
+    secrets:
+      VSCODEMO_SUBMODULES_READ_TOKEN: ${{ secrets.VSCODEMO_SUBMODULES_READ_TOKEN }}
+
+  windows-arm64-smoke:
+    name: Packaged smoke tests / Windows ARM64
+    needs: packages
+    runs-on: windows-11-arm
+    timeout-minutes: 15
+    permissions:
+      contents: read
     steps:
       - uses: actions/checkout@v4
         with:
@@ -30,50 +228,69 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version-file: packages/vscode/.nvmrc
-      - uses: pnpm/action-setup@v4
-
-      - name: Install native build prerequisites
+      - uses: actions/download-artifact@v4
+        with:
+          name: pr-cli-windows-arm64
+          path: cli-artifact
+      - name: Verify and run the ARM64 executable
+        shell: pwsh
         run: |
-          sudo apt-get update
-          sudo apt-get install -y build-essential libkrb5-dev libsecret-1-dev libx11-dev libxkbfile-dev openssl pkg-config
+          $archive = Get-ChildItem -LiteralPath cli-artifact -Filter '*.tar.gz' -File
+          if (@($archive).Count -ne 1) {
+            throw 'Expected one standalone CLI archive.'
+          }
+          $checksum = (Get-Content -LiteralPath "$($archive.FullName).sha256" -Raw).Trim()
+          if ((Get-FileHash -LiteralPath $archive.FullName -Algorithm SHA256).Hash -ne $checksum) {
+            throw 'The Windows ARM64 CLI archive checksum does not match.'
+          }
+          tar -xzf $archive.FullName -C cli-artifact
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $exe = Join-Path $PWD 'cli-artifact/vscodemo.exe'
+          $bytes = [IO.File]::ReadAllBytes($exe)
+          $pe = [BitConverter]::ToInt32($bytes, 0x3c)
+          if ([BitConverter]::ToUInt32($bytes, $pe) -ne 0x00004550 -or
+              [BitConverter]::ToUInt16($bytes, $pe + 4) -ne 0xaa64) {
+            throw 'The packaged CLI is not a Windows ARM64 executable.'
+          }
+          & $exe --version
+          exit $LASTEXITCODE
 
-      - name: Verify scripts, docs and types
+      - uses: actions/download-artifact@v4
+        with:
+          name: pr-desktop-windows-arm64
+          path: desktop-artifact
+      - name: Launch the unpacked ARM64 desktop application
+        shell: pwsh
         run: |
-          pnpm install --frozen-lockfile
-          pnpm test
-          pnpm docs:build
-          pnpm dev:install
-          pnpm dev:typecheck
-          pnpm -C packages/vscode/build run typecheck
-          pnpm test:build-scripts
-
-  windows:
-    name: Windows x64 PR build
-    # The existing build needs the private CloudSolve checkout. A maintainer can
-    # move a fork contribution to a repository branch after reviewing the code.
-    if: ${{ github.event_name == 'merge_group' || github.event.pull_request.head.repo.full_name == github.repository }}
-    uses: ./.github/workflows/pr-build.yml
-    with:
-      commit: ${{ github.sha }}
-      pr_number: ${{ github.event.pull_request.number || 0 }}
-    secrets:
-      VSCODEMO_SUBMODULES_READ_TOKEN: ${{ secrets.VSCODEMO_SUBMODULES_READ_TOKEN }}
+          $archive = Get-ChildItem -LiteralPath desktop-artifact -Filter '*.zip' -File
+          if (@($archive).Count -ne 1) {
+            throw 'Expected one desktop archive.'
+          }
+          node packages/vscodium/scripts/lib/smoke-desktop-archive.mjs $archive.FullName
 
   gate:
     name: VSCodemo PR Gate
-    needs: [quality, windows]
+    needs: [configuration, workspace, host-checks, node-tests, browser-tests, packages, windows-arm64-smoke]
     if: ${{ always() }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions: {}
     steps:
       - name: Require successful jobs
+        shell: bash
         env:
-          QUALITY_RESULT: ${{ needs.quality.result }}
-          WINDOWS_RESULT: ${{ needs.windows.result }}
+          JOBS: ${{ toJSON(needs) }}
         run: |
-          printf 'Workspace checks: %s\nWindows PR build: %s\n' "$QUALITY_RESULT" "$WINDOWS_RESULT"
-          if [[ "$QUALITY_RESULT" != success || "$WINDOWS_RESULT" != success ]]; then
-            echo '::error::Both workspace checks and the Windows x64 PR build must succeed.'
-            exit 1
-          fi
+          results=$(jq -er 'to_entries[] | [.key, .value.result] | @tsv' <<< "$JOBS")
+          failed=0
+          while IFS=$'\t' read -r job result; do
+            printf '%s: %s\n' "$job" "$result"
+            case "$job:$result:$GITHUB_EVENT_NAME" in
+              *:success:*|packages:skipped:push|windows-arm64-smoke:skipped:push) ;;
+              *)
+                echo "::error::$job must succeed (result: $result)."
+                failed=1
+                ;;
+            esac
+          done <<< "$results"
+          exit "$failed"
