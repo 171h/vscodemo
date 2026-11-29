@@ -20,11 +20,9 @@
     "dev:compile-web": "pnpm --filter code-oss-dev run compile-web",
     "dev:electron": "pnpm --filter code-oss-dev run electron",
     "dev:gulp": "pnpm --filter code-oss-dev run gulp",
-
     "build": "pnpm --filter @vscodemo/vscodium run build",
     "build:prepare": "pnpm --filter @vscodemo/vscodium run build:prepare",
     "build:assets": "pnpm --filter @vscodemo/vscodium run build:assets",
-
     "test": "pnpm --filter @vscodemo/vscodium run test",
     "test:node": "pnpm --filter code-oss-dev run test-node",
     "test:browser": "pnpm --filter code-oss-dev run test-browser",
@@ -32,13 +30,10 @@
     "test:extension": "pnpm --filter code-oss-dev run test-extension",
     "test:build-scripts": "pnpm --filter code-oss-dev run test-build-scripts",
     "test:smoke": "pnpm --filter code-oss-dev run smoketest",
-
     "check:eslint": "pnpm --filter code-oss-dev run eslint",
     "check:stylelint": "pnpm --filter code-oss-dev run stylelint",
     "check:hygiene": "pnpm --filter code-oss-dev run hygiene",
-
     "release": "pnpm --filter @vscodemo/vscodium run release",
-
     "docs:dev": "vitepress dev docs",
     "docs:build": "vitepress build docs",
     "docs:preview": "vitepress preview docs"
