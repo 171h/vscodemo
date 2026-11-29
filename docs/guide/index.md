@@ -67,11 +67,13 @@ GitHub 认证扩展源码位于 `packages/vscode/extensions/github-authenticatio
 | 工作流与 Shell 语法 | GitHub Actions 工作流和 VSCodium 打包脚本 |
 | 工作区 | Linux 和 Windows 构建工具测试及文档构建 |
 | 宿主 | 客户端与构建脚本类型、构建脚本测试、扩展 API 声明、Ribbon 样式 |
-| Node.js | Linux 和 Windows 的宿主策略测试，包括原生策略、文件策略和托管设置 |
+| Node.js | Linux、Windows 和 macOS 的宿主策略测试，包括原生策略、文件策略和托管设置 |
 | 浏览器 | Linux Chromium 和 WebKit 的 Ribbon 与问题反馈回归测试 |
-| Windows x64 产物 | 本仓库分支的 PR 和合并队列重新打包并验证产物 |
+| 桌面与 CLI 产物 | 本仓库分支的 PR 和合并队列构建 Windows、macOS、Linux 各自的 x64 和 ARM64 产物 |
 
 GitHub 将同一次推送的检查关联到最新提交。查看失败时，可从汇总检查 `VSCodemo PR Gate` 定位到对应作业。合并条件、外部贡献和手动构建见 [AI 协作与交付手册](../ai/ai-collaboration-playbook.md#_3-1-按改动范围验证)。
+
+平台作业会验证并上传桌面归档、独立 CLI 归档及其 SHA-256 校验文件。Windows ARM64 在 Windows x64 上交叉构建，再由 Windows ARM64 runner 校验并运行打包后的 CLI。其余五个目标在构建 runner 上运行打包后的 CLI，以及宿主策略、Ribbon 和问题反馈回归测试。Alpine、AppImage 和其他 Linux 架构由发行工作流验证。
 
 ## 发行构建
 
@@ -83,7 +85,7 @@ pnpm build:assets
 
 脚本将 VS Code、VSCodium、CloudSolve（含递归子模块）和 vscode-loc 的受 Git 管理的文件暂存到 `build-output/vscodium`。暂存目录在构建时生成 CloudSolve 扩展。 `--prepare-only` 可以检查准备结果。 `--skip-source` 校验平台、版本、提交和所有参与暂存的源码内容，再复用已有目录。重新打包已有编译产物时用 `pnpm build:assets --skip-source --skip-build`。Windows 安装包需要 WiX Toolset 3 和 7-Zip，GitHub Actions 递归检出子模块。仓库 Secret `VSCODEMO_SUBMODULES_READ_TOKEN` 需要对 VSCodemo、CloudSolve 和其图标仓库有 Contents 读取权限。
 
-产品配置位于 `packages/vscode/product.json`。构建前会按 `packages/vscode/resources/win32/windows-identity.lock.json` 校验 Windows 安装身份，许可证从仓库根目录复制到发行目录。产品默认关闭自动更新。PR 验证使用 Windows x64。`pnpm release` 推送发布 tag 后，由发行工作流生成以下资产。
+产品配置位于 `packages/vscode/product.json`。构建前会按 `packages/vscode/resources/win32/windows-identity.lock.json` 校验 Windows 安装身份，许可证从仓库根目录复制到发行目录。产品默认关闭自动更新。`pnpm release` 推送发布 tag 后，由发行工作流生成以下资产。
 
 | 平台 | 目标 |
 | --- | --- |

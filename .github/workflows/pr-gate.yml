@@ -109,6 +109,8 @@ jobs:
             runner: ubuntu-24.04
           - name: Windows
             runner: windows-2022
+          - name: macOS
+            runner: macos-15
     steps:
       - uses: actions/checkout@v4
         with:
@@ -165,24 +167,89 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
-  windows:
-    name: Windows x64 PR build
+  packages:
+    name: PR build / ${{ matrix.name }}
     # Forks run the source checks without the private CloudSolve checkout.
     if: >-
       ${{
         github.event_name == 'merge_group' ||
         (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository)
       }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Windows x64
+            platform: windows
+            arch: x64
+            runner: windows-2022
+          - name: Windows ARM64
+            platform: windows
+            arch: arm64
+            runner: windows-2022
+          - name: macOS x64
+            platform: osx
+            arch: x64
+            runner: macos-15-intel
+          - name: macOS ARM64
+            platform: osx
+            arch: arm64
+            runner: macos-15
+          - name: Linux x64
+            platform: linux
+            arch: x64
+            runner: ubuntu-22.04
+          - name: Linux ARM64
+            platform: linux
+            arch: arm64
+            runner: ubuntu-24.04-arm
     uses: ./.github/workflows/pr-build.yml
     with:
       commit: ${{ github.sha }}
       pr_number: ${{ github.event.pull_request.number || 0 }}
+      platform: ${{ matrix.platform }}
+      arch: ${{ matrix.arch }}
+      runner: ${{ matrix.runner }}
     secrets:
       VSCODEMO_SUBMODULES_READ_TOKEN: ${{ secrets.VSCODEMO_SUBMODULES_READ_TOKEN }}
 
+  windows-arm64-smoke:
+    name: Packaged CLI smoke test / Windows ARM64
+    needs: packages
+    runs-on: windows-11-arm
+    timeout-minutes: 10
+    permissions: {}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: pr-cli-windows-arm64
+          path: cli-artifact
+      - name: Verify and run the ARM64 executable
+        shell: pwsh
+        run: |
+          $archive = Get-ChildItem -LiteralPath cli-artifact -Filter '*.tar.gz' -File
+          if (@($archive).Count -ne 1) {
+            throw 'Expected one standalone CLI archive.'
+          }
+          $checksum = (Get-Content -LiteralPath "$($archive.FullName).sha256" -Raw).Trim()
+          if ((Get-FileHash -LiteralPath $archive.FullName -Algorithm SHA256).Hash -ne $checksum) {
+            throw 'The Windows ARM64 CLI archive checksum does not match.'
+          }
+          tar -xzf $archive.FullName -C cli-artifact
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $exe = Join-Path $PWD 'cli-artifact/vscodemo.exe'
+          $bytes = [IO.File]::ReadAllBytes($exe)
+          $pe = [BitConverter]::ToInt32($bytes, 0x3c)
+          if ([BitConverter]::ToUInt32($bytes, $pe) -ne 0x00004550 -or
+              [BitConverter]::ToUInt16($bytes, $pe + 4) -ne 0xaa64) {
+            throw 'The packaged CLI is not a Windows ARM64 executable.'
+          }
+          & $exe --version
+          exit $LASTEXITCODE
+
   gate:
     name: VSCodemo PR Gate
-    needs: [configuration, workspace, host-checks, node-tests, browser-tests, windows]
+    needs: [configuration, workspace, host-checks, node-tests, browser-tests, packages, windows-arm64-smoke]
     if: ${{ always() }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
@@ -198,7 +265,7 @@ jobs:
           while IFS=$'\t' read -r job result; do
             printf '%s: %s\n' "$job" "$result"
             case "$job:$result:$GITHUB_EVENT_NAME" in
-              *:success:*|windows:skipped:push) ;;
+              *:success:*|packages:skipped:push|windows-arm64-smoke:skipped:push) ;;
               *)
                 echo "::error::$job must succeed (result: $result)."
                 failed=1
