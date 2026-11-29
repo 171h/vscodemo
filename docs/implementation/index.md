@@ -26,7 +26,7 @@ Ribbon 变更后在开发宿主验证贡献声明、命令参数、窗口缩放�
 
 ## Ribbon 历史记录
 
-- 2026-11-29：以 vscode-elements v4.2.2（`cfcab976`）为基准对齐按钮、图库、弹层和键盘交互。折叠覆盖层由 Ribbon 管理，菜单继续复用工作台的 `IContextViewService`，因此折叠状态下也能打开菜单。贡献字段与布局示例见 [扩展贡献 Ribbon](../guide/ribbon-contribution.md)。
+- 2026-11-29：以 vscode-elements 派生的 Nusys UI v4.2.2（`cfcab976`）为基准对齐按钮、图库、弹层和键盘交互。折叠覆盖层由 Ribbon 管理，菜单继续复用工作台的 `IContextViewService`，因此折叠状态下也能打开菜单。贡献字段与布局示例见 [扩展贡献 Ribbon](../guide/ribbon-contribution.md)。
 - 2026-11-28：适配 VS Code 1.143.1。启动 Splash 将保存的 Ribbon 高度纳入新版浮动面板的内容起点，旧布局记录缺省为零。同步重做 `100` 和 `216` 的 Electron 品牌补丁上下文。新版构建已移除 `build/lib/optimize.ts`，随之移除 `218` 和仅由该补丁消费的 `VSCODE_MINIFY_CONCURRENCY`。
 - 2026-11-28：销毁 Ribbon 时关闭未收起的菜单和覆盖层，折叠分组关闭时释放焦点跟踪器及事件订阅。浏览器测试按模拟的宽度限制滚动偏移，并在弹层容器本身检查折叠分组样式类。
 - 2026-07-19：彻底修复全高纵向按钮（`ribbon-item-full` + `ribbon-item-vertical`）的 Codicon 图标过小问题。前两次修复用 `.ribbon-root .ribbon-item-icon.codicon`（特异性 0,3,0）尝试覆盖 Codicon 固定 16px 字号，但打包后的 `workbench.desktop.main.css` 里存在一条更狠的上游规则 `.monaco-workbench .part .codicon[class*='codicon-'] { font-size: calc(var(--vscode-workbench-font-size) * 1.230769) }`（特异性 0,4,0），它把字号锁回 13px；规则在 `src/vs` 源码中搜不到，疑似由 esbuild postprocess 或运行时 zoom 处理注入，但只要它存在于打包产物中就会压制 0,3,0 覆盖。修复方案是把覆盖选择器锚到 `.monaco-workbench .part.ribbon .ribbon-root .ribbon-item-icon.codicon` 与 `.monaco-workbench .ribbon-overlay .ribbon-item-icon.codicon`（特异性 0,5,0，针对折叠浮层用 `.monaco-workbench` 前缀而非 `.part`，因为 ContextView 容器位于 Workbench 直接子级而非 Part 内），同时给 `ribbon-group-dropdown-icon` 提供等价覆盖。完整 workbench CSS 环境下，icon 实际 `font-size` 从 13px 提升到 55px，图标高度占按钮高度从约 18% 提升到约 74%。
