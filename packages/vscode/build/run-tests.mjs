@@ -1,6 +1,7 @@
 // 发现构建和 ESLint 插件测试，并将文件路径直接传给 Node.js 测试运行器。
 import { spawnSync } from 'node:child_process';
-import { globSync } from 'node:fs';
+import { existsSync, globSync } from 'node:fs';
+import path from 'node:path';
 
 const tests = globSync([
 	'lib/**/*.test.ts',
@@ -15,7 +16,20 @@ if (tests.length === 0) {
 	process.exit(1);
 }
 
-const result = spawnSync(process.execPath, ['--test', ...tests], { cwd: import.meta.dirname, stdio: 'inherit' });
+const env = { ...process.env };
+if (process.platform === 'win32' && spawnSync('openssl', ['version']).error?.code === 'ENOENT') {
+	// Git for Windows includes the OpenSSL executable used by the PFX tests.
+	const git = spawnSync('git', ['--exec-path'], { encoding: 'utf8' });
+	if (git.status === 0) {
+		const tools = path.resolve(git.stdout.trim(), '../../../usr/bin');
+		if (existsSync(path.join(tools, 'openssl.exe'))) {
+			env.Path = tools + path.delimiter + (env.Path ?? env.PATH ?? '');
+			delete env.PATH;
+		}
+	}
+}
+
+const result = spawnSync(process.execPath, ['--test', ...tests], { cwd: import.meta.dirname, env, stdio: 'inherit' });
 if (result.error) {
 	throw result.error;
 }
