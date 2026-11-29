@@ -1272,9 +1272,11 @@ export class RibbonPart extends Part implements IRibbonService {
 		openNested?: OpenRibbonSubmenu,
 	): void {
 		const title = item.title ?? '';
+		const tooltip = item.tooltip ?? (item.placeholder ? localize('ribbon.placeholder', "Feature not implemented: {0}", title) : title);
 		const button = append(parent, $<HTMLButtonElement>(tile ? 'button.ribbon-gallery-tile' : 'button.ribbon-gallery-item', { type: 'button' }));
-		button.title = item.tooltip ?? title;
+		button.title = tooltip;
 		button.disabled = !!(item.disabled || item.placeholder || (!item.menu && !this.isContributionCommandEnabled(item.command)));
+		button.classList.toggle('is-placeholder', !!item.placeholder);
 		button.setAttribute('aria-label', title);
 		if (item.pressed !== undefined) {
 			button.setAttribute('aria-pressed', String(item.pressed));
@@ -1287,7 +1289,7 @@ export class RibbonPart extends Part implements IRibbonService {
 			this.renderContributionIcon(append(preview, $('.ribbon-item-icon')), tab, item.icon);
 		}
 		append(button, $('span.ribbon-gallery-label')).textContent = title;
-		if (!tile && item.description) {
+		if (item.description) {
 			append(button, $('span.ribbon-gallery-description')).textContent = item.description;
 		}
 		const menu = item.menu;
@@ -1300,6 +1302,8 @@ export class RibbonPart extends Part implements IRibbonService {
 					this.showContributionMenu(button, tab, menu, last);
 				}
 			}, menu.layout === 'panel' || menu.layout === 'gallery', !!openNested);
+			button.title = tooltip;
+			button.setAttribute('aria-label', title);
 			this.bindFlyoutHover(button, item, store, openNested);
 		} else {
 			store.add(addDisposableListener(button, EventType.CLICK, () => this.runContributionCommand(item, closeAfterRun)));

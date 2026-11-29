@@ -362,6 +362,39 @@ suite('RibbonPart', () => {
 		assert.strictEqual(trigger.getAttribute('aria-checked'), null);
 	});
 
+	test('renders gallery tooltips, descriptions and placeholders', () => {
+		fixture.style.width = '800px';
+		ribbonRegistry.setTabs([contribution({
+			groups: [{
+				id: 'gallery-fields',
+				title: 'Gallery fields',
+				layout: 'gallery',
+				items: [
+					{ command: 'test.gallery.preview', title: 'Preview', icon: '$(image)', description: 'Preview description', tooltip: 'Preview tooltip' },
+					{
+						type: 'dropdown',
+						title: 'Menu',
+						icon: '$(tools)',
+						tooltip: 'Menu tooltip',
+						menu: { items: [{ command: 'test.gallery.menu', title: 'Run', icon: '$(play)' }] },
+					},
+					{ title: 'Placeholder', icon: '$(beaker)', placeholder: true },
+				],
+			}],
+		})]);
+		createPart();
+
+		const preview = fixture.querySelector<HTMLElement>('.ribbon-gallery-tile[aria-label="Preview"]')!;
+		const menu = fixture.querySelector<HTMLElement>('.ribbon-gallery-tile[aria-label="Menu"]')!;
+		const placeholder = fixture.querySelector<HTMLButtonElement>('.ribbon-gallery-tile[aria-label="Placeholder"]')!;
+		assert.strictEqual(preview.title, 'Preview tooltip');
+		assert.strictEqual(preview.querySelector('.ribbon-gallery-description')?.textContent, 'Preview description');
+		assert.strictEqual(menu.title, 'Menu tooltip');
+		assert.strictEqual(placeholder.title, 'Feature not implemented: Placeholder');
+		assert.strictEqual(placeholder.disabled, true);
+		assert.strictEqual(placeholder.classList.contains('is-placeholder'), true);
+	});
+
 	test('navigates nested dropdowns inside one context view and closes after running a command', () => {
 		const popup = mainWindow.document.createElement('div');
 		fixture.append(popup);

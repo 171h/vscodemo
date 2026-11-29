@@ -953,7 +953,9 @@
 	border-top: 1px solid var(--vscode-panel-border);
 }
 
-.ribbon-item.is-placeholder {
+.ribbon-item.is-placeholder,
+.ribbon-gallery-item.is-placeholder,
+.ribbon-gallery-tile.is-placeholder {
 	font-style: italic;
 }
 
