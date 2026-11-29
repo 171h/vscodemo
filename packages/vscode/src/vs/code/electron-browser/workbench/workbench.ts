@@ -79,6 +79,10 @@ import { getPartsSplashColors, getPartsSplashLayoutMetrics } from './partsSplash
 				shellBackground = '#FFFFFF';
 				shellForeground = '#000000';
 			}
+		} else {
+			baseTheme = 'vs';
+			shellBackground = '#FFFFFF';
+			shellForeground = '#000000';
 		}
 
 		const style = document.createElement('style');
