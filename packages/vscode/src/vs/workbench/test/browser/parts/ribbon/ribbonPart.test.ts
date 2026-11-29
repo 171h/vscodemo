@@ -941,6 +941,35 @@ suite('RibbonPart', () => {
 		assert.deepStrictEqual(foldedSizes, fullSizes);
 	});
 
+	test('fits the full title of compact buttons and dropdowns', () => {
+		fixture.style.width = '1400px';
+		const titles = ['扣件式钢管作业脚手架', '悬挑式脚手架验算选项', 'Foundation calculation options'];
+		ribbonRegistry.setTabs([contribution({
+			groups: [{
+				id: 'compact-titles',
+				title: 'Compact titles',
+				items: (['half', 'third'] as const).flatMap(size => (['button', 'dropdown', 'splitButton'] as const).map((type, index) => ({
+					type,
+					size,
+					title: titles[index],
+					command: `test.ribbon.${size}.${type}`,
+					icon: '$(tools)',
+					menu: type === 'button' ? undefined : { items: [{ command: 'test.ribbon.run', title: 'Run' }] },
+				}))),
+			}],
+		})]);
+		createPart();
+
+		const labels = Array.from(fixture.querySelectorAll<HTMLElement>('.ribbon-item-horizontal .ribbon-item-label')).filter(label => label.offsetWidth > 0);
+		assert.strictEqual(labels.length, 6);
+		for (const label of labels) {
+			const range = mainWindow.document.createRange();
+			range.selectNodeContents(label);
+			assert.strictEqual(range.getClientRects().length, 1, label.textContent);
+			assert.ok(label.scrollWidth <= label.clientWidth, label.textContent);
+		}
+	});
+
 	test('keeps a long single-dropdown title inside the ribbon row', () => {
 		fixture.style.width = '800px';
 		ribbonRegistry.setTabs([contribution({

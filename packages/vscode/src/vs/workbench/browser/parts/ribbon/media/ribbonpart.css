@@ -533,7 +533,6 @@
 	align-items: center;
 	justify-content: center;
 	min-width: 30px;
-	max-width: var(--ribbon-item-full-height);
 	padding: 2px 6px;
 	border-radius: 2px;
 	cursor: pointer;
@@ -555,6 +554,7 @@
 	flex-direction: column;
 	justify-content: flex-start;
 	min-width: 64px;
+	max-width: var(--ribbon-item-full-height);
 	padding-right: 2px;
 	padding-left: 2px;
 }
@@ -635,6 +635,10 @@
 	-webkit-line-clamp: 1;
 }
 
+.ribbon-item-horizontal .ribbon-item-label {
+	white-space: nowrap;
+}
+
 .ribbon-item-icon-only .ribbon-item-label {
 	display: none;
 }
@@ -642,7 +646,6 @@
 .ribbon-dropdown-item:not(.ribbon-dropdown-single) {
 	display: flex;
 	flex-direction: column;
-	max-width: var(--ribbon-item-full-height);
 	border-radius: 2px;
 	overflow: hidden;
 }
