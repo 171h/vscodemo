@@ -70,7 +70,7 @@
     "pretypecheck": "pnpm run copy-policy-dto",
     "typecheck": "cd .. && pnpm exec tsc --project build/tsconfig.json",
     "watch": "pnpm run typecheck -- --watch",
-    "test": "node --test '{lib,next,agent-sdk,codex}/**/*.test.ts' '../.eslint-plugin-local/tests/*.test.ts'"
+    "test": "node run-tests.mjs"
   },
   "optionalDependencies": {
     "tree-sitter": "^0.22.4",
