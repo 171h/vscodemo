@@ -1,0 +1,40 @@
+name: Set up VSCodemo CI
+description: Install the pinned toolchain and the dependencies needed by a CI job.
+inputs:
+  host:
+    description: Install VS Code host and build dependencies.
+    required: false
+    default: 'false'
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@v4
+      with:
+        node-version-file: packages/vscode/.nvmrc
+    - uses: pnpm/action-setup@v4
+    - name: Locate pnpm store
+      id: pnpm
+      shell: bash
+      run: |
+        store_path=$(pnpm store path --silent)
+        echo "path=$store_path" >> "$GITHUB_OUTPUT"
+    - uses: actions/cache@v4
+      with:
+        path: ${{ steps.pnpm.outputs.path }}
+        key: pnpm-${{ runner.os }}-${{ runner.arch }}-${{ inputs.host }}-${{ hashFiles('package.json', 'packages/vscode/.nvmrc', '**/pnpm-lock.yaml') }}
+    - name: Install Linux native build prerequisites
+      if: ${{ inputs.host == 'true' && runner.os == 'Linux' }}
+      shell: bash
+      run: |
+        sudo apt-get update
+        sudo apt-get install -y build-essential libkrb5-dev libsecret-1-dev libx11-dev libxkbfile-dev openssl pkg-config
+    - name: Install workspace dependencies
+      shell: bash
+      run: pnpm install --frozen-lockfile
+    - name: Install VS Code host dependencies
+      if: ${{ inputs.host == 'true' }}
+      shell: bash
+      env:
+        PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1'
+        VSCODE_SKIP_REMOTE_DEPENDENCIES: '1'
+      run: pnpm dev:install

@@ -14,6 +14,8 @@ on:
     secrets:
       VSCODEMO_SUBMODULES_READ_TOKEN:
         required: true
+      MAGIC_CI_APP_PRIVATE_KEY:
+        required: false
 
 # issue_comment 只负责唤起默认分支中的可信 workflow。magic-ci-bot installation
 # token 负责鉴权；CloudSolve 子模块使用独立的只读检出令牌。
