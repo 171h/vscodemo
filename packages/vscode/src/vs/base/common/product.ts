@@ -103,6 +103,7 @@ export interface IProductConfiguration {
 	readonly commit?: string;
 
 	readonly nameShort: string;
+	readonly defaultLocale?: string;
 	readonly nameLong: string;
 
 	readonly win32AppUserModelId?: string;

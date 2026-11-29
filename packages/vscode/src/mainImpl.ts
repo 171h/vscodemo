@@ -137,9 +137,8 @@ registerListeners();
 perf.mark('code/didRegisterListeners');
 
 /**
- * We can resolve the NLS configuration early if it is defined
- * in argv.json before `app.ready` event. Otherwise we can only
- * resolve NLS after `app.ready` event to resolve the OS locale.
+ * Resolve a requested or product-default locale before the `app.ready` event.
+ * Products without a default can still resolve the OS locale after `app.ready`.
  */
 let nlsConfigurationPromise: Promise<INLSConfiguration> | undefined = undefined;
 
@@ -152,7 +151,7 @@ perf.mark('code/willGetPreferredSystemLanguages');
 const osLocale = processZhLocale((app.getPreferredSystemLanguages()?.[0] ?? 'en').toLowerCase());
 perf.mark('code/didGetPreferredSystemLanguages');
 const builtinExtensionsPath = args['builtin-extensions-dir'] ? path.resolve(args['builtin-extensions-dir']) : undefined;
-const userLocale = getUserDefinedLocale(argvConfig);
+const userLocale = getUserDefinedLocale(argvConfig) || product.defaultLocale?.toLowerCase();
 if (userLocale) {
 	nlsConfigurationPromise = resolveNLSConfiguration({
 		userLocale,
@@ -732,7 +731,7 @@ async function resolveNlsConfiguration(): Promise<INLSConfiguration> {
 	perf.mark('code/willResolveNlsConfiguration');
 	try {
 
-		// First, we need to test a user defined locale.
+		// First, use the requested or product-default locale.
 		// If it fails we try the app locale.
 		// If that fails we fall back to English.
 

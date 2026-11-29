@@ -2,6 +2,7 @@
 	"nameShort": "VSCodemo",
 	"nameLong": "VSCodemo",
 	"applicationName": "vscodemo",
+	"defaultLocale": "zh-CN",
 	"dataFolderName": ".vscodemo",
 	"sharedDataFolderName": ".vscodemo-shared",
 	"win32MutexName": "vscodemo",

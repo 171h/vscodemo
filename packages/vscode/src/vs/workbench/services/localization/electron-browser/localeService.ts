@@ -130,9 +130,16 @@ class NativeLocaleService implements ILocaleService {
 
 	async clearLocalePreference(): Promise<void> {
 		try {
-			await this.writeLocaleValue(undefined);
-			if (!Language.isDefaultVariant()) {
-				await this.showRestartDialog('English');
+			if (!(await this.writeLocaleValue(undefined))) {
+				return;
+			}
+			const defaultLocale = this.productService.defaultLocale?.toLowerCase() ?? LANGUAGE_DEFAULT;
+			if (Language.value() !== defaultLocale) {
+				const languages = await this.languagePackService.getInstalledLanguages();
+				const label = languages.find(language => language.id === defaultLocale)?.label ?? defaultLocale;
+				if (await this.showRestartDialog(label)) {
+					await this.hostService.restart();
+				}
 			}
 		} catch (err) {
 			this.notificationService.error(err);
