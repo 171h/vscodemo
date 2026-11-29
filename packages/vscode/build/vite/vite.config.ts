@@ -9,6 +9,7 @@ import { componentExplorer } from '@vscode/component-explorer-vite-plugin';
 import { readFileSync, statSync } from 'fs';
 import { pathToFileURL } from 'url';
 import { rollupEsmUrlPlugin } from '@vscode/rollup-plugin-esm-url';
+import { transformDevelopmentNls } from '../lib/devNls.ts';
 
 function injectBuiltinExtensionsPlugin(): Plugin {
 	let builtinExtensionsCache: unknown[] | null = null;
@@ -169,6 +170,14 @@ export default defineConfig({
 		rollupEsmUrlPlugin({}),
 		injectBuiltinExtensionsPlugin(),
 		createHotClassSupport(),
+		{
+			name: 'vscodemo-development-nls',
+			apply: 'serve',
+			transform: {
+				order: 'pre',
+				handler: (code, id) => id.endsWith('.ts') ? transformDevelopmentNls(code, id) : undefined,
+			},
+		},
 		componentExplorer({
 			logLevel: 'verbose',
 			include: join(__dirname, '../../src/**/*.fixture.ts'),

@@ -12,10 +12,15 @@ export function writeDevNlsMarker(outDir: string): Promise<void> {
 }
 
 export function qualifyDevelopmentNlsKeys(source: string, sourcePath: string): string {
+	const result = transformDevelopmentNls(source, sourcePath);
+	return result ? result.code + '\n//# sourceMappingURL=data:application/json;base64,' + Buffer.from(result.map).toString('base64') : source;
+}
+
+export function transformDevelopmentNls(source: string, sourcePath: string): { code: string; map: string } | undefined {
 	const relativePath = path.relative(sourceRoot, sourcePath);
 	if (relativePath.startsWith('..') || path.isAbsolute(relativePath)
 		|| !source.includes('/nls.js') || !source.includes('localize')) {
-		return source;
+		return undefined;
 	}
 
 	const moduleId = relativePath.replaceAll(path.sep, '/').replace(/\.ts$/, '');
@@ -24,7 +29,7 @@ export function qualifyDevelopmentNlsKeys(source: string, sourcePath: string): s
 		.flatMap(call => call.keyLiteralStart ? [call.keyLiteralStart] : [])
 		.sort((a, b) => b.line - a.line || b.character - a.character);
 	if (starts.length === 0) {
-		return source;
+		return undefined;
 	}
 
 	const model = new TextModel(source);
@@ -33,6 +38,5 @@ export function qualifyDevelopmentNlsKeys(source: string, sourcePath: string): s
 		model.apply({ start, end: start }, prefix);
 		edits.push({ line: start.line, startCol: start.character, endCol: start.character, newLength: prefix.length });
 	}
-	const sourceMap = generateNLSSourceMap(source, sourcePath, edits);
-	return model.toString() + '\n//# sourceMappingURL=data:application/json;base64,' + Buffer.from(sourceMap).toString('base64');
+	return { code: model.toString(), map: generateNLSSourceMap(source, sourcePath, edits) };
 }
