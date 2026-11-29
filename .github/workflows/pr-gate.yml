@@ -161,6 +161,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: browser-unit-${{ matrix.browser }}
+          overwrite: true
           path: |
             test-results/
             packages/vscode/.build/logs/browser-unit-stall/

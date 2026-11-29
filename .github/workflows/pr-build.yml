@@ -303,6 +303,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: pr-desktop-${{ env.OS_NAME }}-${{ env.VSCODE_ARCH }}
+          overwrite: true
           path: |
             ${{ steps.archives.outputs.desktop }}
             ${{ steps.archives.outputs.desktop }}.sha256
@@ -313,6 +314,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: pr-cli-${{ env.OS_NAME }}-${{ env.VSCODE_ARCH }}
+          overwrite: true
           path: |
             ${{ steps.archives.outputs.cli }}
             ${{ steps.archives.outputs.cli }}.sha256
