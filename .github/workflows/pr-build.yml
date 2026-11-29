@@ -11,9 +11,20 @@ on:
       pr_number:
         type: number
         default: 0
+      platform:
+        type: string
+        default: windows
+      arch:
+        type: string
+        default: x64
+      runner:
+        type: string
+        default: windows-2022
     secrets:
       VSCODEMO_SUBMODULES_READ_TOKEN:
         required: true
+      MAGIC_CI_APP_PRIVATE_KEY:
+        required: false
 
 # issue_comment 只负责唤起默认分支中的可信 workflow。magic-ci-bot installation
 # token 负责鉴权；CloudSolve 子模块使用独立的只读检出令牌。
@@ -28,7 +39,6 @@ env:
   ASSETS_REPOSITORY: ${{ github.repository }}
   GH_REPO_PATH: ${{ github.repository }}
   VSCODE_QUALITY: stable
-  VSCODE_ARCH: x64
   SHOULD_BUILD_REH: "yes"
   SHOULD_BUILD_REH_WEB: "yes"
   SHOULD_BUILD_CLI: "yes"
@@ -145,21 +155,22 @@ jobs:
             core.setOutput('check_run_id', String(check.id));
 
   build:
-    name: Windows x64 artifacts and regression tests
+    name: Build and verify artifacts
     needs: authorize
     if: ${{ !cancelled() && (inputs.commit || needs.authorize.result == 'success') }}
-    runs-on: windows-2022
+    runs-on: ${{ inputs.runner || 'windows-2022' }}
     timeout-minutes: 360
     permissions:
       contents: read
     concurrency:
-      group: pr-build-${{ inputs.commit || needs.authorize.outputs.pr_number }}
+      group: pr-build-${{ inputs.commit || needs.authorize.outputs.pr_number }}-${{ inputs.platform || 'windows' }}-${{ inputs.arch || 'x64' }}
       cancel-in-progress: false
     defaults:
       run:
         shell: bash
     env:
-      OS_NAME: windows
+      OS_NAME: ${{ inputs.platform || 'windows' }}
+      VSCODE_ARCH: ${{ inputs.arch || 'x64' }}
 
     steps:
       - name: Checkout PR source
@@ -170,6 +181,11 @@ jobs:
           submodules: recursive
           fetch-depth: 0
           persist-credentials: false
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version-file: packages/vscode/.nvmrc
 
       - name: Resolve PR build metadata
         env:
@@ -206,11 +222,6 @@ jobs:
             echo "BUILD_SOURCEVERSION_DATE=${VSCODEMO_BUILD_DATE}"
           } >> "${GITHUB_ENV}"
 
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version-file: packages/vscode/.nvmrc
-
       - name: Setup pnpm
         uses: pnpm/action-setup@v4
 
@@ -221,8 +232,19 @@ jobs:
 
       - name: Setup Rust
         uses: actions-rust-lang/setup-rust-toolchain@v1
+        with:
+          # The Cargo workspace is staged later by build:assets.
+          cache: false
+
+      - name: Install Linux build dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update -y
+          sudo apt-get install -y build-essential desktop-file-utils fakeroot jq libkrb5-dev \
+            libsecret-1-dev libx11-dev libxkbfile-dev patchelf pkg-config rpm
 
       - name: Install Windows packaging dependencies
+        if: runner.os == 'Windows' && env.VSCODE_ARCH == 'x64'
         shell: pwsh
         run: |
           choco install wixtoolset --no-progress -y
@@ -244,15 +266,106 @@ jobs:
         env:
           # @vscode/ripgrep 等 postinstall 走 GitHub API 下载，避免匿名请求被限流。
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          npm_config_arch: ${{ env.VSCODE_ARCH }}
         run: pnpm build:assets
 
+      - name: Verify generated archives
+        id: archives
+        working-directory: build-output/vscodium
+        run: |
+          case "$OS_NAME" in
+            windows)
+              platform=win32
+              desktop="assets/$APP_NAME-$platform-$VSCODE_ARCH-$RELEASE_VERSION.zip"
+              7z.exe t "$desktop"
+              ;;
+            osx)
+              platform=darwin
+              desktop="assets/$APP_NAME-$platform-$VSCODE_ARCH-$RELEASE_VERSION.zip"
+              unzip -tq "$desktop"
+              hdiutil verify "assets/$APP_NAME.$VSCODE_ARCH.$RELEASE_VERSION.dmg"
+              ;;
+            linux)
+              platform=linux
+              desktop="assets/$APP_NAME-$platform-$VSCODE_ARCH-$RELEASE_VERSION.tar.gz"
+              tar -tzf "$desktop" > /dev/null
+              ;;
+            *) exit 2 ;;
+          esac
+          cli="assets/$BINARY_NAME-cli-$platform-$VSCODE_ARCH-$RELEASE_VERSION.tar.gz"
+          tar -tzf "$cli"
+          {
+            echo "desktop=build-output/vscodium/$desktop"
+            echo "cli=build-output/vscodium/$cli"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Upload desktop archive
+        uses: actions/upload-artifact@v4
+        with:
+          name: pr-desktop-${{ env.OS_NAME }}-${{ env.VSCODE_ARCH }}
+          overwrite: true
+          path: |
+            ${{ steps.archives.outputs.desktop }}
+            ${{ steps.archives.outputs.desktop }}.sha256
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Upload standalone CLI archive
+        uses: actions/upload-artifact@v4
+        with:
+          name: pr-cli-${{ env.OS_NAME }}-${{ env.VSCODE_ARCH }}
+          overwrite: true
+          path: |
+            ${{ steps.archives.outputs.cli }}
+            ${{ steps.archives.outputs.cli }}.sha256
+          if-no-files-found: error
+          retention-days: 7
+
+      # Windows ARM64 is cross-built on x64 and runs the packaged smoke tests on a native runner.
+      - name: Smoke-test the packaged CLI
+        if: runner.os != 'Windows' || env.VSCODE_ARCH == 'x64'
+        env:
+          CLI_ARCHIVE: ${{ steps.archives.outputs.cli }}
+        run: |
+          cli_dir=$(mktemp -d)
+          tar -xzf "$CLI_ARCHIVE" -C "$cli_dir"
+          cli="$cli_dir/$BINARY_NAME"
+          if [[ "$OS_NAME" == windows ]]; then
+            cli="$cli.exe"
+          fi
+          "$cli" --version
+
+      - name: Install Playwright Chromium
+        if: runner.os != 'Windows' || env.VSCODE_ARCH == 'x64'
+        working-directory: build-output/vscodium/vscode
+        run: |
+          if [[ "$OS_NAME" == linux ]]; then
+            pnpm exec playwright install chromium --only-shell --with-deps
+          else
+            pnpm exec playwright install chromium --only-shell
+          fi
+
+      - name: Launch the unpacked desktop application
+        if: runner.os != 'Windows' || env.VSCODE_ARCH == 'x64'
+        env:
+          DESKTOP_ARCHIVE: ${{ steps.archives.outputs.desktop }}
+        run: |
+          smoke_script=packages/vscodium/scripts/lib/smoke-desktop-archive.mjs
+          if [[ "$OS_NAME" == linux ]]; then
+            xvfb-run -a node "$smoke_script" "$DESKTOP_ARCHIVE"
+          else
+            node "$smoke_script" "$DESKTOP_ARCHIVE"
+          fi
+
       - name: Run workbench regression tests
+        if: runner.os != 'Windows' || env.VSCODE_ARCH == 'x64'
         working-directory: build-output/vscodium/vscode
         run: |
           pnpm run transpile-client
-          pnpm run test-node --runGlob '**/nativeManagedSettingsService.test.js'
-          pnpm exec playwright install chromium --only-shell
-          pnpm run test-browser-no-install --browser chromium --runGlob '**/{ribbonPart,baseIssueReporterService}.test.js'
+          pnpm run test-node --run src/vs/platform/policy/test/node/nativeManagedSettingsService.test.ts
+          pnpm run test-browser-no-install --browser chromium \
+            --run src/vs/workbench/test/browser/parts/ribbon/ribbonPart.test.ts \
+            --run src/vs/workbench/contrib/issue/test/browser/baseIssueReporterService.test.ts
 
   report:
     name: Report PR check

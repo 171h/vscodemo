@@ -2,6 +2,8 @@
 
 协作流程及验证矩阵见 [AI 协作与交付手册](docs/ai/ai-collaboration-playbook.md)。用中文呈现进度、评审、提交主题和交付报告，保留代码标识符、命令、错误及第三方 API 名称。
 
+评审指定 PR 时，默认将评审意见写入该 PR。发布方式见[评审输出与修复闭环](docs/ai/ai-collaboration-playbook.md#_4-2-输出与修复闭环)。
+
 ## 文档地图
 
 | 入口 | 内容 |

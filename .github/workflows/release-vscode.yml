@@ -522,10 +522,10 @@ jobs:
 
           CHANGELOG_FILE="docs/changelog/${RELEASE_TAG}.md"
           if [ -f "${CHANGELOG_FILE}" ]; then
-            echo "" >> "${NOTES_FILE}"
-            echo "---" >> "${NOTES_FILE}"
-            echo "" >> "${NOTES_FILE}"
-            cat "${CHANGELOG_FILE}" >> "${NOTES_FILE}"
+            {
+              printf '\n---\n\n'
+              cat "${CHANGELOG_FILE}"
+            } >> "${NOTES_FILE}"
             echo "  changelog 已附加: ${CHANGELOG_FILE}"
           else
             echo "  changelog 文件未找到，将使用基本 release notes: ${CHANGELOG_FILE}"

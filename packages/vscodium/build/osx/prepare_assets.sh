@@ -65,10 +65,22 @@ fi
 
 if [[ "${SHOULD_BUILD_DMG}" != "no" && ( -n "${CERTIFICATE_OSX_P12_DATA}" || "${VSCODEMO_BUILD_UNSIGNED_DMG:-yes}" == "yes" ) ]]; then
   echo "Building and moving DMG"
-  pushd "VSCode-darwin-${VSCODE_ARCH}"
-  pnpm dlx create-dmg@8.0.0 ./*.app . || [[ $? == 2 && -z "${CERTIFICATE_OSX_P12_DATA}" ]]
-  mv ./*.dmg "../assets/${APP_NAME}.${VSCODE_ARCH}.${RELEASE_VERSION}.dmg"
-  popd
+  (
+    app_name="$(node -p "require('./vscode/product.json').nameShort")"
+    cd "VSCode-darwin-${VSCODE_ARCH}"
+    dmg="../assets/${APP_NAME}.${VSCODE_ARCH}.${RELEASE_VERSION}.dmg"
+    if [[ -n "${CERTIFICATE_OSX_P12_DATA}" ]]; then
+      pnpm dlx --allow-build=fs-xattr --allow-build=macos-alias create-dmg@8.0.0 "./${app_name}.app" .
+      mv ./*.dmg "$dmg"
+    else
+      # 无签名的磁盘映像只需要应用与 Applications 链接。使用 macOS 原生工具直接生成。
+      dmg_source="$(mktemp -d)"
+      trap 'rm -f "$dmg_source/Applications"; rm -rf "$dmg_source/$app_name.app"; rmdir "$dmg_source"' EXIT
+      ditto "./${app_name}.app" "$dmg_source/${app_name}.app"
+      ln -s /Applications "$dmg_source/Applications"
+      hdiutil create -ov -format UDZO -volname "${APP_NAME}" -srcfolder "$dmg_source" "$dmg"
+    fi
+  )
 fi
 
 if [[ "${SHOULD_BUILD_SRC}" == "yes" ]]; then
