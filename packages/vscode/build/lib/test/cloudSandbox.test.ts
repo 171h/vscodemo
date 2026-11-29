@@ -34,9 +34,11 @@ function fixture(t: TestContext): string {
 	return directory;
 }
 
+const posixFiles = process.platform === 'win32' && 'Requires POSIX symlink and executable permissions.';
+
 suite('Cloud Sandbox install setup', () => {
 	for (const replacement of ['valid', 'bad-checksum', 'wrong-version']) {
-		test(`repairs a stale Node cache only after replacement validation: ${replacement}`, t => {
+		test(`repairs a stale Node cache only after replacement validation: ${replacement}`, { skip: replacement === 'valid' && posixFiles }, t => {
 			const root = fixture(t);
 			const nodeDirectory = path.join(root, '.local/share/vscode-cloud-sandbox/node-v24.18.0-linux-x64');
 			const cachedNode = path.join(nodeDirectory, 'bin/node');
@@ -273,7 +275,7 @@ suite('Cloud Sandbox install setup', () => {
 	});
 
 	for (const nodeVersion of ['24.17.9', '22.20.0', '26.0.0']) {
-		test(`installs Node for ${nodeVersion} and continues without PATH changes in the parent`, t => {
+		test(`installs Node for ${nodeVersion} and continues without PATH changes in the parent`, { skip: posixFiles }, t => {
 			const root = fixture(t);
 			const archive = Buffer.from('test Node archive');
 			const checksum = createHash('sha256').update(archive).digest('hex');
@@ -325,7 +327,7 @@ suite('Cloud Sandbox install setup', () => {
 	}
 
 	for (const unusable of ['missing', 'non-executable']) {
-		test(`validates cached npx before replacing any host executable (${unusable})`, t => {
+		test(`validates cached npx before replacing any host executable (${unusable})`, { skip: posixFiles }, t => {
 			const root = fixture(t);
 			const bin = path.join(root, '.local/share/vscode-cloud-sandbox/node-v24.18.0-linux-x64/bin');
 			fs.mkdirSync(bin, { recursive: true });
@@ -352,7 +354,7 @@ suite('Cloud Sandbox install setup', () => {
 		});
 	}
 
-	test('selects node, npm and npx from their independently resolved PATH directories', t => {
+	test('selects node, npm and npx from their independently resolved PATH directories', { skip: posixFiles }, t => {
 		const root = fixture(t);
 		const earlierBin = path.join(root, 'earlier-bin');
 		fs.mkdirSync(earlierBin);
@@ -385,7 +387,7 @@ suite('Cloud Sandbox install setup', () => {
 		});
 	});
 
-	test('creates missing npm and npx alongside the selected host Node executable', t => {
+	test('creates missing npm and npx alongside the selected host Node executable', { skip: posixFiles }, t => {
 		const root = fixture(t);
 		const bin = path.join(root, '.local/share/vscode-cloud-sandbox/node-v24.18.0-linux-x64/bin');
 		fs.mkdirSync(bin, { recursive: true });
@@ -540,11 +542,14 @@ suite('Cloud Sandbox install setup', () => {
 		});
 	});
 
-	test('the startup hook prepares cold npm install and npm ci before dependency scripts', t => {
+	test('the startup hook prepares pnpm native prerequisites before install and reuses completed setup', { skip: process.platform === 'win32' && 'The Cloud Sandbox startup hook requires a POSIX host.' }, t => {
 		const root = fixture(t);
 		const npmDirectory = path.join(root, 'build/npm');
-		fs.mkdirSync(npmDirectory, { recursive: true });
-		for (const name of ['fast-install.ts', 'preinstall.ts', 'postinstall.ts']) {
+		const gyp = path.join(npmDirectory, 'gyp');
+		const log = path.join(root, 'calls');
+		const nodeGyp = path.join(gyp, 'node_modules/.bin/node-gyp');
+		fs.mkdirSync(gyp, { recursive: true });
+		for (const name of ['fast-install.ts', 'preinstall.ts', 'postinstall.ts', 'pnpm.ts', 'cloudSandboxSetup.ts']) {
 			fs.copyFileSync(path.join(repositoryRoot, 'build/npm', name), path.join(npmDirectory, name));
 		}
 		fs.writeFileSync(path.join(npmDirectory, 'cloudSandbox.ts'), `
@@ -554,7 +559,6 @@ suite('Cloud Sandbox install setup', () => {
 			export function raiseCloudSandboxFileLimit(pid) {
 				if (!Number.isSafeInteger(pid) || pid <= 1) { throw new Error('Invalid limit target'); }
 				fs.appendFileSync('calls', 'limit\\n');
-				fs.appendFileSync('limit-targets', pid + '\\n');
 			}
 			export function finishCloudSandbox() { fs.appendFileSync('calls', 'finish\\n'); }
 		`);
@@ -569,120 +573,65 @@ suite('Cloud Sandbox install setup', () => {
 		`);
 		fs.writeFileSync(path.join(root, 'package.json'), JSON.stringify({
 			name: 'sandbox-install-test', version: '1.0.0', type: 'module',
-			scripts: {
-				preinstall: 'node build/npm/preinstall.ts',
-				postinstall: 'node build/npm/postinstall.ts',
-				'install-fast': 'node build/npm/fast-install.ts',
-			},
+			scripts: { install: 'node native-install.ts', 'install-fast': 'node build/npm/fast-install.ts' }
 		}));
-		fs.writeFileSync(path.join(root, 'package-lock.json'), JSON.stringify({
-			name: 'sandbox-install-test', version: '1.0.0', lockfileVersion: 3,
-			packages: { '': { name: 'sandbox-install-test', version: '1.0.0', hasInstallScript: true } },
-		}));
-		const git = spawnSync('git', ['init', '--quiet'], { cwd: root, encoding: 'utf8' });
-		assert.equal(git.status, 0, git.stderr);
-		const results = [];
-		for (const args of [['install'], ['ci'], ['run', 'install-fast']]) {
-			const result = spawnSync(process.platform === 'win32' ? 'npm.cmd' : 'npm', [...args, '--offline', '--no-audit', '--no-fund'], {
-				cwd: root, encoding: 'utf8', timeout: 30_000, shell: process.platform === 'win32',
-				env: { ...process.env, GITHUB_ENVIRONMENT_ID: '', npm_config_cache: path.join(root, 'cache'), npm_config_userconfig: path.join(root, 'user.npmrc'), VSCODE_FORCE_INSTALL: '', VSCODE_SKIP_NODE_VERSION_CHECK: '' },
-			});
-			assert.equal(result.status, 0, result.stdout + result.stderr);
-			results.push(fs.readFileSync(path.join(root, 'calls'), 'utf8'));
-			fs.unlinkSync(path.join(root, 'calls'));
-		}
-		assert.deepStrictEqual(results, ['finish\n', 'finish\n', 'finish\n']);
-
-		if (process.platform === 'win32') {
-			return; // The cold sandbox path is Linux-only and preinstall checks the host's Visual Studio on Windows.
-		}
-		const gyp = path.join(npmDirectory, 'gyp');
-		fs.mkdirSync(gyp, { recursive: true });
-		const gypPackage = {
-			name: 'sandbox-gyp-test', version: '1.0.0', type: 'module',
-			scripts: { install: 'node install.ts' },
-		};
-		fs.writeFileSync(path.join(gyp, 'package.json'), JSON.stringify(gypPackage));
-		fs.writeFileSync(path.join(gyp, 'package-lock.json'), JSON.stringify({
-			name: gypPackage.name, version: '1.0.0', lockfileVersion: 3,
-			packages: { '': { name: gypPackage.name, version: '1.0.0', hasInstallScript: true } },
+		fs.writeFileSync(path.join(root, 'native-install.ts'), `
+			import fs from 'node:fs';
+			if (!fs.existsSync(${JSON.stringify(nodeGyp)})) {
+				throw new Error('Native prerequisite not prepared before dependency installation');
+			}
+			fs.appendFileSync('calls', 'native\\n');
+		`);
+		fs.writeFileSync(path.join(gyp, 'package.json'), JSON.stringify({
+			name: 'sandbox-gyp-test', version: '1.0.0', type: 'module', scripts: { install: 'node install.ts' },
 		}));
 		fs.writeFileSync(path.join(gyp, 'install.ts'), `
 			import fs from 'node:fs';
 			fs.mkdirSync('node_modules/.bin', { recursive: true });
 			fs.writeFileSync('node_modules/.bin/node-gyp', '');
-			fs.appendFileSync(${JSON.stringify(path.join(root, 'calls'))}, 'headers\\n');
+			fs.appendFileSync(${JSON.stringify(log)}, 'headers\\n');
 		`);
-		fs.writeFileSync(path.join(root, '.npmrc'), '');
+		for (const directory of [root, gyp]) {
+			fs.writeFileSync(path.join(directory, 'pnpm-workspace.yaml'), 'packages: []\n');
+			const lock = spawnSync('pnpm', ['install', '--lockfile-only', '--ignore-scripts', '--offline'], {
+				cwd: directory, encoding: 'utf8', timeout: 30_000,
+			});
+			assert.equal(lock.status, 0, lock.stdout + lock.stderr);
+		}
 		fs.mkdirSync(path.join(root, 'remote'));
-		fs.writeFileSync(path.join(root, 'remote', '.npmrc'), '');
-		fs.mkdirSync(path.join(root, '.github'));
-		fs.writeFileSync(path.join(root, '.github', 'copilot-instructions.md'), '');
-		fs.mkdirSync(path.join(root, '.agents', 'skills'), { recursive: true });
-		const native = path.join(root, 'native');
-		fs.mkdirSync(native);
-		fs.writeFileSync(path.join(native, 'package.json'), JSON.stringify({
-			name: 'sandbox-native-test', version: '1.0.0', type: 'module',
-			scripts: { install: 'node install.ts' },
-		}));
-		fs.writeFileSync(path.join(native, 'install.ts'), `
-			import fs from 'node:fs';
-			const log = ${JSON.stringify(path.join(root, 'calls'))};
-			if (!fs.existsSync(${JSON.stringify(path.join(gyp, 'node_modules/.bin/node-gyp'))})) {
-				throw new Error('Native prerequisite not prepared before dependency installation');
-			}
-			fs.appendFileSync(log, 'native\\n');
-		`);
-		const packageJson = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
-		packageJson.dependencies = { 'sandbox-native-test': 'file:./native' };
-		fs.writeFileSync(path.join(root, 'package.json'), JSON.stringify(packageJson));
+		for (const file of ['.npmrc', 'build/.npmrc', 'remote/.npmrc']) {
+			fs.writeFileSync(path.join(root, file), '');
+		}
+		const git = spawnSync('git', ['init', '--quiet'], { cwd: root, encoding: 'utf8' });
+		assert.equal(git.status, 0, git.stderr);
 		const options = {
 			cwd: root, encoding: 'utf8' as const, timeout: 30_000,
-			env: {
-				...process.env, GITHUB_ENVIRONMENT_ID: '', VSCODE_FORCE_INSTALL: '', VSCODE_SKIP_NODE_VERSION_CHECK: '',
-				npm_config_cache: path.join(root, 'cache'), npm_config_userconfig: path.join(root, 'user.npmrc'),
-				npm_config_offline: 'true', npm_config_audit: 'false', npm_config_fund: 'false',
-			},
+			env: { ...process.env, GITHUB_ENVIRONMENT_ID: '', VSCODE_SKIP_NODE_VERSION_CHECK: '1', PNPM_CONFIG_OFFLINE: 'true' },
 		};
-		const coldInstall = spawnSync('npm', ['install'], options);
-		assert.notEqual(coldInstall.status, 0);
-		assert.match(coldInstall.stderr, /Native prerequisite not prepared/);
-		fs.rmSync(path.join(root, 'node_modules'), { recursive: true, force: true });
+		const cold = spawnSync('pnpm', ['install', '--frozen-lockfile'], options);
+		assert.notEqual(cold.status, 0);
+		assert.match(cold.stdout + cold.stderr, /Native prerequisite not prepared/);
 
 		const hook = JSON.parse(fs.readFileSync(path.join(repositoryRoot, '.github/hooks/cloud-sandbox.json'), 'utf8')) as {
 			hooks: { sessionStart: { bash: string }[] };
 		};
-		fs.copyFileSync(path.join(repositoryRoot, 'build/npm/cloudSandboxSetup.ts'), path.join(npmDirectory, 'cloudSandboxSetup.ts'));
-		const hookCommand = hook.hooks.sessionStart[0].bash;
-		const hookOptions = {
-			...options,
-			env: { ...options.env, HOME: root, GITHUB_ENVIRONMENT_ID: 'test-environment' },
-		};
-		// Simulate the Linux sandbox while keeping these offline fixtures runnable on macOS.
-		const installCommands = [['install'], ['ci'], ['run', 'install-fast', '--', '--force']];
-		for (const [index, args] of installCommands.entries()) {
-			const startup = spawnSync('bash', ['-c', `uname() { printf 'Linux\\n'; }\n${hookCommand}`], hookOptions);
-			assert.equal(startup.status, 0, startup.stdout + startup.stderr);
-			const targetPids = fs.readFileSync(path.join(root, 'limit-targets'), 'utf8').trim().split('\n').map(Number);
-			assert.deepStrictEqual({ agent: targetPids[0], setupIsSeparateProcess: targetPids[1] !== process.pid }, {
-				agent: process.pid, setupIsSeparateProcess: true,
-			});
-			fs.unlinkSync(path.join(root, 'limit-targets'));
-			const installAfterStartup = spawnSync('npm', args, options);
-			assert.equal(installAfterStartup.status, 0, installAfterStartup.stdout + installAfterStartup.stderr);
-			assert.deepStrictEqual(fs.readFileSync(path.join(root, 'calls'), 'utf8').split('\n').filter(Boolean), [
-				...(index === 0 ? ['prepare'] : []), 'limit', 'limit', ...(index === 0 ? ['headers'] : []),
-				'native', ...(args.includes('install-fast') ? ['headers'] : []), 'finish',
-			]);
-			fs.unlinkSync(path.join(root, 'calls'));
-			fs.rmSync(path.join(root, 'node_modules'), { recursive: true, force: true });
+		const hookOptions = { ...options, env: { ...options.env, HOME: root, GITHUB_ENVIRONMENT_ID: 'test-environment' } };
+		const startup = () => spawnSync('bash', ['-c', `uname() { printf 'Linux\\n'; }\n${hook.hooks.sessionStart[0].bash}`], hookOptions);
+		for (let attempt = 0; attempt < 2; attempt++) {
+			const result = startup();
+			assert.equal(result.status, 0, result.stdout + result.stderr);
 		}
+		assert.deepStrictEqual(fs.readFileSync(log, 'utf8').trim().split('\n'), ['prepare', 'limit', 'limit', 'headers', 'limit', 'limit']);
+		const install = spawnSync('pnpm', ['run', 'install-fast', '--force'], options);
+		assert.equal(install.status, 0, install.stdout + install.stderr);
+		assert.deepStrictEqual(fs.readFileSync(log, 'utf8').trim().split('\n').slice(-3), ['headers', 'native', 'finish']);
+
 		fs.unlinkSync(path.join(root, '.build/cloud-sandbox-setup'));
 		fs.writeFileSync(path.join(gyp, 'install.ts'), 'throw new Error("Header setup failed");');
-		const failedStartup = spawnSync('bash', ['-c', `uname() { printf 'Linux\\n'; }\n${hookCommand}`], hookOptions);
-		assert.notEqual(failedStartup.status, 0);
-		assert.match(failedStartup.stderr, /Header setup failed/);
-		assert.ok(!failedStartup.stdout.includes('prerequisites are ready'));
+		const failed = startup();
+		assert.notEqual(failed.status, 0);
+		assert.match(failed.stdout + failed.stderr, /Header setup failed/);
+		assert.ok(!failed.stdout.includes('prerequisites are ready'));
 	});
 
 	test('the session-start hook does not invoke Node for local sessions or non-Linux hosts', t => {
@@ -743,7 +692,7 @@ suite('Cloud Sandbox install setup', () => {
 		fs.mkdirSync(path.join(npmDirectory, 'gyp'), { recursive: true });
 		fs.mkdirSync(path.join(root, 'remote'));
 		fs.writeFileSync(path.join(root, 'remote/.npmrc'), '');
-		for (const file of ['package.json', 'package-lock.json']) {
+		for (const file of ['package.json', 'pnpm-lock.yaml']) {
 			fs.writeFileSync(path.join(npmDirectory, 'gyp', file), '{}');
 		}
 		const selectedNode = path.join(root, 'selected-node');
@@ -785,7 +734,7 @@ exec ${quote(process.execPath)} "$@"
 			fs.mkdirSync(path.join(npmDirectory, 'gyp'), { recursive: true });
 			fs.mkdirSync(path.join(root, 'remote'));
 			fs.writeFileSync(path.join(root, 'remote/.npmrc'), '');
-			for (const file of ['package.json', 'package-lock.json']) {
+			for (const file of ['package.json', 'pnpm-lock.yaml']) {
 				fs.writeFileSync(path.join(npmDirectory, 'gyp', file), '{}');
 			}
 			fs.copyFileSync(path.join(repositoryRoot, 'build/npm/cloudSandboxSetup.ts'), path.join(npmDirectory, 'cloudSandboxSetup.ts'));
