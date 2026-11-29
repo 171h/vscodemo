@@ -232,6 +232,9 @@ jobs:
 
       - name: Setup Rust
         uses: actions-rust-lang/setup-rust-toolchain@v1
+        with:
+          # The Cargo workspace is staged later by build:assets.
+          cache: false
 
       - name: Install Linux build dependencies
         if: runner.os == 'Linux'
@@ -280,6 +283,7 @@ jobs:
               platform=darwin
               desktop="assets/$APP_NAME-$platform-$VSCODE_ARCH-$RELEASE_VERSION.zip"
               unzip -tq "$desktop"
+              hdiutil verify "assets/$APP_NAME.$VSCODE_ARCH.$RELEASE_VERSION.dmg"
               ;;
             linux)
               platform=linux
