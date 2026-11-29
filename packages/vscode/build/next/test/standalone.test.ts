@@ -13,6 +13,7 @@ import { suite, test, type TestContext } from 'node:test';
 import { Writable } from 'stream';
 import { pipeline } from 'stream/promises';
 import * as vm from 'vm';
+import { fileURLToPath } from 'node:url';
 import { SourceMapConsumer, type RawSourceMap } from 'source-map';
 import type Vinyl from 'vinyl';
 import vfs from 'vinyl-fs';
@@ -75,14 +76,14 @@ suite('standalone preloads', () => {
 						actual: {
 							file,
 							comments: output.match(/^\/\/# sourceMappingURL=.+$/gm),
-							sources: map.sources,
+							sources: map.sources.map(source => source.startsWith('file:') ? fileURLToPath(source).split(path.sep).join('/') : source),
 							embedsOriginalSource: map.sourcesContent?.length === 1 && map.sourcesContent[0] === source,
 							unchangedJavaScript: output === baseline.code.replace(/^\/\/# sourceMappingURL=.+$/m, expectedComment),
 							unchangedMappings: map.mappings === baseline.map.mappings,
 							header: consumer.originalPositionFor({ line: 1, column: 0 }),
 							positions: markers.map(marker => {
 								const { source, line, column } = consumer.originalPositionFor(positionOf(output, marker));
-								return { marker, source, line, column };
+								return { marker, source: source?.startsWith('file:') ? fileURLToPath(source).split(path.sep).join('/') : source, line, column };
 							}),
 						},
 						expected: {
