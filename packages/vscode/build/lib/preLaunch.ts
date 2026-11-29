@@ -54,10 +54,8 @@ async function main() {
 	const { buildBuiltinLanguagePacks } = await import('./builtinLanguagePacks.ts');
 	await buildBuiltinLanguagePacks();
 	await ensureCompiled();
-	if (!(await exists('extensions/cloudsolve/package.json'))) {
-		const { buildCloudsolveExtension } = await import('./cloudsolveExtension.ts');
-		await buildCloudsolveExtension();
-	}
+	const { ensureCloudsolveExtension } = await import('./cloudsolveExtension.ts');
+	await ensureCloudsolveExtension();
 
 	// Can't require this until after dependencies are installed
 	const { setGlobalDispatcher } = await import('undici');
