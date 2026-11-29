@@ -5,6 +5,7 @@
 import path from 'path';
 import { spawn } from 'child_process';
 import { promises as fs } from 'fs';
+import { isUpToDate } from '../npm/installStateHash.ts';
 
 const pnpm = process.platform === 'win32' ? 'pnpm.cmd' : 'pnpm';
 const rootDir = path.resolve(import.meta.dirname, '..', '..');
@@ -27,7 +28,7 @@ async function exists(subdir: string) {
 }
 
 async function ensureNodeModules() {
-	if (!(await exists('node_modules/.postinstall-state'))) {
+	if (!isUpToDate()) {
 		console.log('Installing desktop development dependencies (skipping Playwright browser downloads)…');
 		await runProcess(pnpm, ['run', 'install-fast'], { ...process.env, PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1' });
 	}
