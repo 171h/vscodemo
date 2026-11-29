@@ -652,6 +652,30 @@ suite('RibbonPart', () => {
 		}
 	});
 
+	test('keeps a long single-dropdown title inside the ribbon row', () => {
+		fixture.style.width = '800px';
+		ribbonRegistry.setTabs([contribution({
+			groups: [{
+				id: 'long-dropdown',
+				title: 'Long dropdown',
+				items: [{
+					type: 'dropdown',
+					title: 'A very long dropdown title that would wrap to a second line',
+					icon: '$(tools)',
+					menu: { items: [{ command: 'test.ribbon.long', title: 'Run', icon: '$(play)' }] },
+				}],
+			}],
+		})]);
+		createPart();
+
+		const items = fixture.querySelector<HTMLElement>('.ribbon-items')!;
+		const dropdown = fixture.querySelector<HTMLElement>('.ribbon-dropdown-single')!;
+		const footer = dropdown.querySelector<HTMLElement>('.ribbon-dropdown-footer')!;
+		const label = footer.querySelector<HTMLElement>('.ribbon-item-label')!;
+		assert.ok(footer.getBoundingClientRect().bottom <= items.getBoundingClientRect().bottom + 0.5, 'dropdown footer should stay inside the button row');
+		assert.ok(label.getBoundingClientRect().height <= 16, 'dropdown label should stay on one line');
+	});
+
 	test('ignores unrelated context changes and refreshes affected contributions', () => {
 		const contextKeyService = disposables.add(new ContextKeyService(new TestConfigurationService()));
 		const visible = contextKeyService.createKey<boolean>('ribbon.testVisible', true);

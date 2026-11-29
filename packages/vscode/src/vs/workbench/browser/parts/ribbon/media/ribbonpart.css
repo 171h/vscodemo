@@ -715,6 +715,12 @@
 	gap: 1px;
 }
 
+/* 单体下拉的箭头固定在标题下方；标题限制为一行，避免两行标签把箭头
+ * 推出 74px 按钮区并覆盖分组标题。 */
+.ribbon-dropdown-single.ribbon-item-vertical .ribbon-item-label {
+	-webkit-line-clamp: 1;
+}
+
 .ribbon-dropdown-trigger .ribbon-item-label {
 	-webkit-line-clamp: 1;
 }
