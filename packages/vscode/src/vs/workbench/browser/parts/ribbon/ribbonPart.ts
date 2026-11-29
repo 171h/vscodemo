@@ -440,6 +440,7 @@ export class RibbonPart extends Part implements IRibbonService {
 		const container = this.overlay = append(this.layoutService.getContainer(window), $('.ribbon-overlay'));
 		container.setAttribute('role', 'tabpanel');
 		container.id = 'workbench-ribbon-overlay';
+		this.displayModeButton.hidden = true;
 		const button = this.findTabButton(tab.id);
 		button?.setAttribute('aria-controls', container.id);
 		const store = this.overlayDisposables;
@@ -474,6 +475,9 @@ export class RibbonPart extends Part implements IRibbonService {
 		this.closeOpenMenu();
 		this.overlay = undefined;
 		this.overlayDisposables.clear();
+		if (this.displayModeButton) {
+			this.displayModeButton.hidden = !this.collapsed;
+		}
 		if (restoreFocus) {
 			this.focus();
 		}
@@ -518,6 +522,7 @@ export class RibbonPart extends Part implements IRibbonService {
 		this.showRibbonMenu(anchor, container => {
 			container.classList.add('ribbon-display-mode-menu');
 			container.setAttribute('role', 'menu');
+			container.setAttribute('aria-label', anchor.getAttribute('aria-label') ?? '');
 			const store = new DisposableStore();
 			for (const collapsed of [false, true]) {
 				const button = append(container, $<HTMLButtonElement>('button.ribbon-display-mode-item', { type: 'button', role: 'menuitemradio', tabindex: '-1' }));

@@ -773,6 +773,7 @@ suite('RibbonPart', () => {
 		assert.strictEqual(items.length, 2);
 		assert.strictEqual(items[0].getAttribute('aria-checked'), 'true');
 		assert.strictEqual(items[1].getAttribute('aria-checked'), 'false');
+		assert.strictEqual(popup.getAttribute('aria-label'), 'Ribbon Display Options');
 
 		items[1].click();
 		assert.strictEqual(part.minimumHeight, 32);
@@ -884,10 +885,13 @@ suite('RibbonPart', () => {
 		collapsedTab.focus();
 		collapsedTab.dispatchEvent(new mainWindow.KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, cancelable: true }));
 
+		const proxy = fixture.querySelector<HTMLButtonElement>('.ribbon-collapse.is-collapsed-proxy')!;
 		const overlay = mainWindow.document.querySelector<HTMLElement>('.ribbon-overlay')!;
 		assert.ok(overlay);
+		assert.strictEqual(proxy.hidden, true);
 		overlay.dispatchEvent(new mainWindow.KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
 		assert.strictEqual(mainWindow.document.querySelector('.ribbon-overlay'), null);
+		assert.strictEqual(proxy.hidden, false);
 		assert.strictEqual(mainWindow.document.activeElement, collapsedTab);
 	});
 
