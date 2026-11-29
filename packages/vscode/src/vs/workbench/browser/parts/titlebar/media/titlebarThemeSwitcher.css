@@ -1,0 +1,33 @@
+/* Lucide icons from the CloudSolve website. License details are in ThirdPartyNotices.txt. */
+
+.titlebar-theme-icon::before,
+.titlebar-theme-menu .action-menu-item .action-label::before {
+	content: '';
+	display: inline-block;
+	width: 16px;
+	height: 16px;
+	vertical-align: middle;
+	background-color: currentColor;
+	mask-position: center;
+	mask-repeat: no-repeat;
+	mask-size: contain;
+}
+
+.titlebar-theme-switcher[data-theme-mode='system']::before,
+.titlebar-theme-menu .action-menu-item[aria-posinset='1'] .action-label::before {
+	mask-image: url('./theme-monitor-smartphone.svg');
+}
+
+.titlebar-theme-switcher[data-theme-mode='light']::before,
+.titlebar-theme-menu .action-menu-item[aria-posinset='2'] .action-label::before {
+	mask-image: url('./theme-sun.svg');
+}
+
+.titlebar-theme-switcher[data-theme-mode='dark']::before,
+.titlebar-theme-menu .action-menu-item[aria-posinset='3'] .action-label::before {
+	mask-image: url('./theme-moon.svg');
+}
+
+.titlebar-theme-menu .action-menu-item .action-label::before {
+	margin-inline-end: 8px;
+}

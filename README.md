@@ -1,58 +1,37 @@
 # VSCodemo
 
-VSCodemo 是一个用于扩展开发与调试的专用 VS Code 宿主。它以 VSCodium 构建链为
-基础，提供 Ribbon 能力，并将产品名设为 `VSCodemo`。
+VSCodemo 是面向扩展开发与调试的 VS Code 宿主，包含 Ribbon 功能区、独立产品标识和 VSCodium 打包工具。
 
-调试目标扩展不应内置到产物中，避免通过 Extension Development Host 调试时同时加载
-两个副本。
+| 路径 | 内容 |
+| --- | --- |
+| `packages/vscode/` | VS Code 工作台源码、Ribbon 扩展点、测试、产品配置和品牌资源 |
+| `packages/vscodium/` | VSCodium 构建与打包工具，仓库脚本位于其 `scripts/` 目录 |
+| `packages/cloudsolve/` | CloudSolve 子模块，`apps/vscode` 随 VSCodemo 作为内置扩展分发 |
+| `packages/vscode-loc/` | 微软 VS Code 语言包子模块，作为内置扩展随宿主分发 |
+| `upstream.lock.json` | VS Code、VSCodium 与语言包的上游版本和提交 |
+| `build-output/vscodium/` | 发行构建目录，安装包和压缩包位于其 `assets/` 子目录 |
 
-## 核心组成
+## 本地开发
 
-- `patches/219-feature-ribbon-part.patch`：新增 Ribbon Part 和
-  `contributes.ribbon` 扩展点。
-- `product/product.override.json`：将 VSCodium 品牌隔离为 VSCodemo。
-- `patches/100-*`、`216-*`、`217-*` 与 Windows MSI helper：使 VSCodemo 品牌在
-  macOS/Windows 打包元数据中保持一致。这些属于产品改名的必要适配，不引入功能改造。
-
-## 初始化与开发
-
-所有 shell 脚本都应从 Git Bash 运行：
+使用 `packages/vscode/.nvmrc` 对应的 Node.js 版本或同主版本的更新版本，以及根 `package.json` 指定的 pnpm 版本。
 
 ```bash
-bash scripts/init.sh
-bash scripts/prepare.sh
-cd vscode
-npm i
-npm run watch
+git submodule update --init --recursive
+pnpm install --frozen-lockfile
+pnpm dev:install
+pnpm dev:start
 ```
 
-另开一个 Git Bash 终端启动开发版本：
+需要增量编译时，另开终端运行 `pnpm dev:watch`。启动后可直接使用内置的 CloudSolve，也可以从独立仓库启动其他扩展的 Extension Development Host。
+
+## 测试与构建
 
 ```bash
-cd vscode
-./scripts/code.bat
+pnpm test
+pnpm docs:build
+pnpm build:prepare
+pnpm build
+pnpm build:assets
 ```
 
-随后在目标扩展仓库中使用扩展调试配置，将 Extension Development Host 指向这个已应用
-Ribbon 补丁的 `vscode` 检出或 VSCodemo 构建产物。
-
-## 发行构建
-
-```bash
-bash scripts/build.sh
-bash scripts/build.sh --assets
-```
-
-生成 changelog、创建 tag 并触发 GitHub Actions 发布构建：
-
-```bash
-bash scripts/release.sh
-```
-
-版本仍由 `upstream.lock.json` 唯一锁定；升级使用：
-
-```bash
-bash scripts/upgrade.sh <vscodium-release>
-```
-
-详细的 Ribbon contribution 格式见[扩展贡献 Ribbon](docs/guide/ribbon-contribution.md)。
+根目录还提供 `pnpm dev:compile`、`pnpm dev:build-fast`、`pnpm dev:typecheck` 和 `pnpm test:browser`。Windows 上的打包与发布命令会调用 Git for Windows 的 Bash。工具链要求、Ribbon 测试入口和发布办法见[开发指南](docs/guide/index.md)。扩展声明示例见[Ribbon 贡献指南](docs/guide/ribbon-contribution.md)。

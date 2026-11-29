@@ -1,0 +1,7 @@
+packages: []
+overrides:
+  "serialize-javascript": "^7.0.3"
+
+# 安装由各项目的显式开发或构建入口负责。
+verifyDepsBeforeRun: false
+nodeLinker: hoisted

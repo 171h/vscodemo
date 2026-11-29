@@ -1,3 +1,6 @@
-[submodule "vscodium"]
-	path = vscodium
-	url = https://github.com/VSCodium/vscodium.git
+[submodule "cloudsolve"]
+	path = packages/cloudsolve
+	url = https://github.com/171h/cloudsolve.git
+[submodule "vscode-loc"]
+	path = packages/vscode-loc
+	url = https://github.com/Microsoft/vscode-loc.git

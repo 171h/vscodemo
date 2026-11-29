@@ -1,6 +1,5 @@
-# 补丁文件与 shell 脚本必须保持 LF，否则在 Windows 上 git apply 会失败
+# Shell 脚本和构建配置使用 LF
 .gitattributes text eol=lf
-*.patch text eol=lf -whitespace
 *.diff text eol=lf
 *.sh text eol=lf
 *.mjs text eol=lf
@@ -8,7 +7,6 @@
 *.yaml text eol=lf
 
 # 锁定文件
-.gitmodules text eol=lf
 .gitignore text eol=lf
 upstream.lock.json text eol=lf
-product/*.json text eol=lf
+packages/vscode/resources/win32/windows-identity.lock.json text eol=lf

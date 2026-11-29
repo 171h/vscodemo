@@ -1,0 +1,79 @@
+name: PR Gate
+
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, synchronize, reopened, ready_for_review]
+  merge_group:
+    branches: [main]
+    types: [checks_requested]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pr-gate-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  quality:
+    name: Workspace tests and type checks
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1'
+      VSCODE_SKIP_REMOTE_DEPENDENCIES: '1'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: packages/vscode/.nvmrc
+      - uses: pnpm/action-setup@v4
+
+      - name: Install native build prerequisites
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential libkrb5-dev libsecret-1-dev libx11-dev libxkbfile-dev openssl pkg-config
+
+      - name: Verify scripts, docs and types
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm test
+          pnpm docs:build
+          pnpm dev:install
+          pnpm dev:typecheck
+          pnpm -C packages/vscode/build run typecheck
+          pnpm test:build-scripts
+
+  windows:
+    name: Windows x64 PR build
+    # The existing build needs the private CloudSolve checkout. A maintainer can
+    # move a fork contribution to a repository branch after reviewing the code.
+    if: ${{ github.event_name == 'merge_group' || github.event.pull_request.head.repo.full_name == github.repository }}
+    uses: ./.github/workflows/pr-build.yml
+    with:
+      commit: ${{ github.sha }}
+      pr_number: ${{ github.event.pull_request.number || 0 }}
+    secrets:
+      VSCODEMO_SUBMODULES_READ_TOKEN: ${{ secrets.VSCODEMO_SUBMODULES_READ_TOKEN }}
+
+  gate:
+    name: VSCodemo PR Gate
+    needs: [quality, windows]
+    if: ${{ always() }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - name: Require successful jobs
+        env:
+          QUALITY_RESULT: ${{ needs.quality.result }}
+          WINDOWS_RESULT: ${{ needs.windows.result }}
+        run: |
+          printf 'Workspace checks: %s\nWindows PR build: %s\n' "$QUALITY_RESULT" "$WINDOWS_RESULT"
+          if [[ "$QUALITY_RESULT" != success || "$WINDOWS_RESULT" != success ]]; then
+            echo '::error::Both workspace checks and the Windows x64 PR build must succeed.'
+            exit 1
+          fi

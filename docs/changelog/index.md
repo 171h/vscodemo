@@ -1,6 +1,6 @@
 # 发布记录
 
-`scripts/release.sh` 会为每个发布 tag 自动生成一页 changelog，并把记录追加到下表。
+`pnpm release` 会为每个发布 tag 自动生成一页 changelog，并把记录追加到下表。
 
 ## 记录索引
 
@@ -20,7 +20,7 @@
 发布时在 Git Bash 中运行：
 
 ```bash
-bash scripts/release.sh
+pnpm release
 ```
 
 脚本会生成 changelog、提交文档、创建 tag，并在确认后推送分支与 tag。tag 推送后由

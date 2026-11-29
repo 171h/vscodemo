@@ -606,6 +606,4 @@ VSIX 是否包含该资源。不要使用工作区绝对路径。
 分组被折叠后点击下拉触发按钮，弹出的应该是该分组未折叠时的原样内容（横向 6 行
 网格）。如果看到的是竖排命令列表或 VS Code 原生右键菜单，说明运行的不是最新实现：
 旧版本里扩展分组走竖排菜单、内置 `File / View / Help` 分组走 `IContextMenuService`
-原生右键菜单，两者都已统一改为复用 `.ribbon-items` 原样 DOM。重新构建并确认补丁
-`patches/219-feature-ribbon-part.patch` 已更新到包含 `showFoldedGroupDropdown` 的
-版本。
+原生右键菜单。当前实现通过 `showFoldedGroupDropdown` 复用 `.ribbon-items`，请重新编译并启动宿主。
