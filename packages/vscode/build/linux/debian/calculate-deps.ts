@@ -3,14 +3,16 @@
  *  Licensed under the MIT License. See License.txt in the project root for license information.
  *--------------------------------------------------------------------------------------------*/
 
-import { spawnSync } from 'child_process';
+import { execFile, spawnSync } from 'child_process';
 import { constants, mkdtempSync, rmSync, statSync, writeFileSync } from 'fs';
 import { tmpdir } from 'os';
 import path from 'path';
+import { promisify } from 'util';
 import manifests from '../../../cgmanifest.json' with { type: 'json' };
-import { download } from '../../lib/download.ts';
 import { additionalDeps } from './dep-lists.ts';
 import type { DebianArchString } from './types.ts';
+
+const execFileAsync = promisify(execFile);
 
 export async function generatePackageDeps(files: string[], arch: DebianArchString, chromiumSysroot: string, vscodeSysroot: string): Promise<Set<string>[]> {
 	const script = await downloadDpkgShlibdeps();
@@ -33,14 +35,15 @@ async function downloadDpkgShlibdeps(): Promise<string> {
 	const version = encodeURIComponent(chromium.version);
 	const mirror = `https://raw.githubusercontent.com/chromium/chromium/${version}/${scriptPath}`;
 	const gitiles = `https://chromium.googlesource.com/chromium/src/+/refs/tags/${version}/${scriptPath}?format=TEXT`;
-	const options = { attempts: 2, timeout: 15_000 };
+	// curl honors the environment proxy and bypass settings used by Linux builders.
+	const curlArgs = ['--fail', '--silent', '--show-error', '--location', '--retry', '1', '--retry-max-time', '25', '--max-time', '15'];
 	let script: string;
 	try {
-		script = Buffer.from(await download(mirror, options)).toString('utf-8');
+		({ stdout: script } = await execFileAsync('curl', [...curlArgs, mirror], { encoding: 'utf-8' }));
 	} catch (error) {
 		console.warn(`Could not fetch Chromium dpkg-shlibdeps from GitHub (${error}). Retrying via Chromium Gitiles.`);
-		const encoded = Buffer.from(await download(gitiles, options)).toString('utf-8');
-		script = Buffer.from(encoded, 'base64').toString('utf-8');
+		const { stdout } = await execFileAsync('curl', [...curlArgs, gitiles], { encoding: 'utf-8' });
+		script = Buffer.from(stdout, 'base64').toString('utf-8');
 	}
 	if (!script.startsWith('#!/usr/bin/perl\n')) {
 		throw new Error(`Chromium dpkg-shlibdeps for ${chromium.version} did not return a Perl script.`);
