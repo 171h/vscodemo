@@ -30,11 +30,15 @@ runs:
         sudo apt-get install -y build-essential libkrb5-dev libsecret-1-dev libx11-dev libxkbfile-dev openssl pkg-config
     - name: Install workspace dependencies
       shell: bash
+      env:
+        # @vscode/ripgrep uses the GitHub API during dependency installation.
+        GITHUB_TOKEN: ${{ github.token }}
       run: pnpm install --frozen-lockfile
     - name: Install VS Code host dependencies
       if: ${{ inputs.host == 'true' }}
       shell: bash
       env:
+        GITHUB_TOKEN: ${{ github.token }}
         PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1'
         VSCODE_SKIP_REMOTE_DEPENDENCIES: '1'
       run: pnpm dev:install
