@@ -3,6 +3,17 @@ name: PR Build
 on:
   issue_comment:
     types: [created]
+  workflow_call:
+    inputs:
+      commit:
+        type: string
+        required: true
+      pr_number:
+        type: number
+        default: 0
+    secrets:
+      VSCODEMO_SUBMODULES_READ_TOKEN:
+        required: true
 
 # issue_comment 只负责唤起默认分支中的可信 workflow。magic-ci-bot installation
 # token 负责鉴权；CloudSolve 子模块使用独立的只读检出令牌。
@@ -29,6 +40,7 @@ jobs:
     name: Authorize @magic-ci-bot build
     if: >-
       ${{
+        !inputs.commit &&
         github.event.issue.pull_request &&
         github.event.comment.body == '@magic-ci-bot build' &&
         contains(
@@ -133,14 +145,15 @@ jobs:
             core.setOutput('check_run_id', String(check.id));
 
   build:
-    name: Build PR #${{ needs.authorize.outputs.pr_number }} / Windows x64
+    name: Windows x64 artifacts and regression tests
     needs: authorize
+    if: ${{ !cancelled() && (inputs.commit || needs.authorize.result == 'success') }}
     runs-on: windows-2022
-    timeout-minutes: 720
+    timeout-minutes: 360
     permissions:
       contents: read
     concurrency:
-      group: pr-build-${{ needs.authorize.outputs.pr_number }}
+      group: pr-build-${{ inputs.commit || needs.authorize.outputs.pr_number }}
       cancel-in-progress: false
     defaults:
       run:
@@ -152,7 +165,7 @@ jobs:
       - name: Checkout PR source
         uses: actions/checkout@v4
         with:
-          ref: ${{ needs.authorize.outputs.pr_sha }}
+          ref: ${{ inputs.commit || needs.authorize.outputs.pr_sha }}
           token: ${{ secrets.VSCODEMO_SUBMODULES_READ_TOKEN || github.token }}
           submodules: recursive
           fetch-depth: 0
@@ -160,8 +173,8 @@ jobs:
 
       - name: Resolve PR build metadata
         env:
-          PR_NUMBER: ${{ needs.authorize.outputs.pr_number }}
-          PR_SHA: ${{ needs.authorize.outputs.pr_sha }}
+          PR_NUMBER: ${{ inputs.pr_number || needs.authorize.outputs.pr_number || '0' }}
+          PR_SHA: ${{ inputs.commit || needs.authorize.outputs.pr_sha }}
         run: |
           set -euo pipefail
           [[ "${PR_NUMBER}" =~ ^[0-9]+$ ]] || {

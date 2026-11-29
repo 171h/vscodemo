@@ -27,7 +27,7 @@
 | 宿主源码、产品配置或上游升级 | 检查 `packages/vscode` 直接修改与上游基线，运行 `pnpm dev:install` 和适用的源码测试。按影响运行 `pnpm build` 或 `pnpm build:assets`，发行准备可用 `pnpm build:prepare` 验证 |
 | Ribbon 功能与贡献契约 | 运行受影响的上游测试，并在开发宿主验证扩展声明、命令触发和布局。交互变更按影响验证窗口宽度、浅色/深色/高对比度、键盘与焦点，以及弹层关闭后的资源释放 |
 
-按改动范围组合检查。纯文档改动适用文档检查。评审以当前 PR 的实际提交和标题、描述为准，核对适用的本地验证与 GitHub 检查。授权协作者触发的 [PR Build](https://github.com/171h/vscodemo/blob/main/.github/workflows/pr-build.yml) 使用 PR 提交执行 Windows x64 产物验证。`@magic-ci-bot build` 评论会触发该构建，获得授权后方可发送。发行平台与打包验证以[发行工作流](https://github.com/171h/vscodemo/blob/main/.github/workflows/release-vscode.yml)为准。
+按改动范围组合检查。纯文档改动适用文档检查。评审以当前 PR 的实际提交和标题、描述为准，核对适用的本地验证与 GitHub 检查。指向 main 的 PR 自动运行 [PR Gate](../../.github/workflows/pr-gate.yml)，汇总工作区测试、文档、类型检查和 Windows x64 产物及回归测试。所有必需作业均须成功。main 的[规则集定义](../../.github/rulesets/main-pr-gate.json)要求通过门禁、解决评审会话，并以 PR 合入当前 main。Windows 构建依赖私有 CloudSolve 子模块，外部贡献经维护者审查后在本仓库分支运行。授权协作者手动触发的 [PR Build](https://github.com/171h/vscodemo/blob/main/.github/workflows/pr-build.yml) 使用 PR 提交执行 Windows x64 产物验证。`@magic-ci-bot build` 评论会触发该构建，获得授权后方可发送。发行平台与打包验证以[发行工作流](https://github.com/171h/vscodemo/blob/main/.github/workflows/release-vscode.yml)为准。
 
 适用检查失败时列为必须修复。必需检查缺失、尚未完成或受环境限制时如实记录原因，并暂缓给出可合并结论。
 

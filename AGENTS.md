@@ -10,7 +10,7 @@
 | [扩展贡献 Ribbon](docs/guide/ribbon-contribution.md) | 布局、贡献格式与扩展命令 |
 | [实现记录](docs/implementation/index.md) | 源码位置、迁移记录和验证 |
 | [发布记录](docs/changelog/index.md)与[版本锁](upstream.lock.json) | 发行与上游源码和语言包的版本 |
-| [PR 构建](.github/workflows/pr-build.yml)与[发行构建](.github/workflows/release-vscode.yml) | GitHub Actions 实际构建入口 |
+| [PR 门禁](.github/workflows/pr-gate.yml)、[PR 构建](.github/workflows/pr-build.yml)与[发行构建](.github/workflows/release-vscode.yml) | GitHub Actions 和 main 合入检查 |
 
 ## 代码和构建约束
 
