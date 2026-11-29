@@ -68,7 +68,7 @@ pnpm build:assets
 
 脚本将 VS Code、VSCodium、CloudSolve（含递归子模块）和 vscode-loc 的受 Git 管理的文件暂存到 `build-output/vscodium`。暂存目录在构建时生成 CloudSolve 扩展。 `--prepare-only` 可以检查准备结果。 `--skip-source` 校验平台、版本、提交和所有参与暂存的源码内容，再复用已有目录。重新打包已有编译产物时用 `pnpm build:assets --skip-source --skip-build`。Windows 安装包需要 WiX Toolset 3 和 7-Zip，GitHub Actions 递归检出子模块。仓库 Secret `VSCODEMO_SUBMODULES_READ_TOKEN` 需要对 VSCodemo、CloudSolve 和其图标仓库有 Contents 读取权限。
 
-指向 main 的 PR 会自动运行 [PR Gate](../../.github/workflows/pr-gate.yml)。门禁要求工作区测试、文档与类型检查，以及 Windows x64 产物及回归测试全部通过。main 的[规则集定义](../../.github/rulesets/main-pr-gate.json)还要求解决评审会话并使用 PR 合入。
+指向 main 的 PR 会自动运行 [PR Gate](../../.github/workflows/pr-gate.yml)。门禁要求工作区测试、文档与类型检查，以及 Windows x64 产物及回归测试全部通过。仓库管理员可以在 GitHub PR 页面手动绕过[门禁规则集](../../.github/rulesets/main-pr-gate.json)。[分支保护规则集](../../.github/rulesets/main-pr-protection.json)继续要求解决评审会话并使用 PR 合入。
 
 产品配置位于 `packages/vscode/product.json`。构建前会按 `packages/vscode/resources/win32/windows-identity.lock.json` 校验 Windows 安装身份，许可证从仓库根目录复制到发行目录。产品默认关闭自动更新。PR 验证使用 Windows x64。`pnpm release` 推送发布 tag 后，由发行工作流生成以下资产。
 
