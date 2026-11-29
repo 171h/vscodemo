@@ -361,49 +361,32 @@ export function generateNLSSourceMap(
 	}
 
 	for (let line = 0; line < lines.length; line++) {
-		const smLine = line + 1; // source maps use 1-based lines
+		const smLine = line + 1;
+		const lineEdits = editsByLine.get(line)?.sort((a, b) => a.startCol - b.startCol) ?? [];
+		let originalColumn = 0;
+		let shift = 0;
 
-		// Always map start of line
-		generator.addMapping({
-			generated: { line: smLine, column: 0 },
-			original: { line: smLine, column: 0 },
+		const addMapping = (column: number) => generator.addMapping({
+			generated: { line: smLine, column: column + shift },
+			original: { line: smLine, column },
 			source: filePath,
 		});
 
-		const lineEdits = editsByLine.get(line);
-		if (lineEdits) {
-			lineEdits.sort((a, b) => a.startCol - b.startCol);
-
-			let cumulativeShift = 0;
-
-			for (let i = 0; i < lineEdits.length; i++) {
-				const edit = lineEdits[i];
-				const origLen = edit.endCol - edit.startCol;
-
-				// Map start of edit: the replacement begins at the same original position
-				generator.addMapping({
-					generated: { line: smLine, column: edit.startCol + cumulativeShift },
-					original: { line: smLine, column: edit.startCol },
-					source: filePath,
-				});
-
-				cumulativeShift += edit.newLength - origLen;
-
-				// Source maps don't interpolate columns — each query resolves to the
-				// last segment with generatedColumn <= queryColumn. A single mapping
-				// at edit-end would cause every subsequent column on this line to
-				// collapse to that one original position. Add per-column identity
-				// mappings from edit-end to the next edit (or end of line) so that
-				// esbuild's source-map composition preserves fine-grained accuracy.
-				const nextBound = i + 1 < lineEdits.length ? lineEdits[i + 1].startCol : lines[line].length;
-				for (let origCol = edit.endCol; origCol < nextBound; origCol++) {
-					generator.addMapping({
-						generated: { line: smLine, column: origCol + cumulativeShift },
-						original: { line: smLine, column: origCol },
-						source: filePath,
-					});
-				}
+		for (const edit of lineEdits) {
+			// Source-map lookups do not interpolate columns. Map every unchanged column
+			// so composing this map preserves breakpoints before and after an edit.
+			while (originalColumn < edit.startCol) {
+				addMapping(originalColumn++);
 			}
+			if (edit.newLength > 0) {
+				addMapping(edit.startCol);
+			}
+			shift += edit.newLength - (edit.endCol - edit.startCol);
+			originalColumn = edit.endCol;
+		}
+
+		while (originalColumn <= lines[line].length) {
+			addMapping(originalColumn++);
 		}
 	}
 

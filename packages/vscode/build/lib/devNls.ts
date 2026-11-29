@@ -5,7 +5,7 @@ import { analyzeLocalizeCalls, TextModel, generateNLSSourceMap, type NLSEdit } f
 
 const sourceRoot = path.resolve(import.meta.dirname, '../../src');
 
-export const devNlsMarker = '.vscodemo-dev-nls';
+export const devNlsMarker = '.vscodemo-dev-nls-v2';
 
 export function writeDevNlsMarker(outDir: string): Promise<void> {
 	return writeFile(path.join(outDir, devNlsMarker), '1');

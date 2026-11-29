@@ -9,6 +9,9 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { suite, test } from 'node:test';
 import { pathToFileURL } from 'node:url';
+import { transform } from 'esbuild';
+import { SourceMapConsumer } from 'source-map';
+import { qualifyDevelopmentNlsKeys } from '../../lib/devNls.ts';
 import { mapWithConcurrency, transpileFile } from '../transpile.ts';
 
 suite('transpile', () => {
@@ -24,6 +27,31 @@ suite('transpile', () => {
 			assert.strictEqual(value, 42);
 		} finally {
 			await rm(directory, { recursive: true, force: true });
+		}
+	});
+
+	test('preserves source columns around localized keys after esbuild composes source maps', async () => {
+		const filename = path.resolve(import.meta.dirname, '../../../src/vs/nls-test-fixture.ts');
+		const lines = [
+			"import { localize } from './nls.js';",
+			"export function crash() { throw new Error('Boom'); }",
+			"export const row = [beforeNls(), localize('hello', 'Hello'), afterNls()];",
+		];
+		const source = lines.join('\n');
+		const transformed = qualifyDevelopmentNlsKeys(source, filename);
+		assert.ok(transformed.includes('vs/nls-test-fixture#hello'));
+		const output = await transform(transformed, { loader: 'ts', format: 'esm', sourcemap: 'external', sourcefile: filename });
+		const map = new SourceMapConsumer(JSON.parse(output.map));
+		const generated = output.code.split('\n');
+
+		for (const [token, sourceLine] of [['new Error', 2], ['beforeNls', 3], ['afterNls', 3]] as const) {
+			const generatedLine = generated.findIndex(line => line.includes(token));
+			assert.notStrictEqual(generatedLine, -1, token);
+			const position = map.originalPositionFor({ line: generatedLine + 1, column: generated[generatedLine].indexOf(token) });
+			assert.deepStrictEqual({ line: position.line, column: position.column }, {
+				line: sourceLine,
+				column: lines[sourceLine - 1].indexOf(token),
+			}, token);
 		}
 	});
 
