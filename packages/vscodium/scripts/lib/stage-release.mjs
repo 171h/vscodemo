@@ -1,6 +1,7 @@
 // 将当前工作树的源码和发行工具复制到隔离目录，并写入本次产物的版本元数据。
 import { execFileSync } from 'node:child_process';
-import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { cpSync, existsSync, lstatSync, mkdirSync, readFileSync, readlinkSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 
 const root = path.resolve(import.meta.dirname, '../../../..');
@@ -27,11 +28,42 @@ const inputs = ['OS_NAME', 'VSCODE_ARCH', 'RELEASE_VERSION', 'BUILD_SOURCEVERSIO
 const metadata = Object.fromEntries(inputs.map(name => [name, process.env[name] ?? '']));
 metadata.CLOUDSOLVE_COMMIT = cloudsolveStatus.slice(1, 41);
 metadata.VSCODE_LOC_COMMIT = localizationCommit;
+
+// Hash the same file set used for staging, including worktree edits and untracked source files.
+const sourceFiles = new Map();
+const vcs = ['packages/vscode', 'packages/vscodium'];
+for (const relativePath of git(root, ['ls-files', '-z', '--deduplicate', '--cached', '--others',
+	'--exclude-standard', '--', ...vcs]).split('\0').filter(Boolean)) {
+	const prefix = vcs.find(dir => relativePath.startsWith(dir + '/'));
+	const source = path.join(root, relativePath);
+	if (lstatSync(source, { throwIfNoEntry: false })) {
+		const destination = path.posix.join(prefix === vcs[0] ? 'vscode' : '', relativePath.slice(prefix.length + 1));
+		sourceFiles.set(destination, source);
+	}
+}
+for (const file of git(cloudsolveRoot, ['ls-files', '--cached', '--recurse-submodules', '-z']).split('\0').filter(Boolean)) {
+	sourceFiles.set('cloudsolve/' + file, path.join(cloudsolveRoot, file));
+}
+for (const file of git(localizationRoot, ['ls-files', '--cached', '-z', '--', 'i18n', 'LICENSE.md']).split('\0').filter(Boolean)) {
+	sourceFiles.set('vscode-loc/' + file, path.join(localizationRoot, file));
+}
+// Upstream packaging tasks and installers expect this license filename.
+sourceFiles.set('vscode/LICENSE.txt', path.join(root, 'LICENSE'));
+
+const inputHash = createHash('sha256');
+for (const destination of [...sourceFiles.keys()].sort()) {
+	const source = sourceFiles.get(destination);
+	const stat = lstatSync(source);
+	const contents = stat.isSymbolicLink() ? readlinkSync(source) : readFileSync(source);
+	const digest = createHash('sha256').update(contents).digest('hex');
+	inputHash.update(JSON.stringify([destination, stat.mode, digest]) + '\n');
+}
+metadata.SOURCE_INPUT_HASH = inputHash.digest('hex');
 const serialized = JSON.stringify(metadata, null, 2) + '\n';
 
 if (process.argv[2] === 'yes') {
 	if (!existsSync(releaseMetadata) || readFileSync(releaseMetadata, 'utf8') !== serialized) {
-		throw new Error('构建目录缺失或其版本、平台、提交与当前构建不符，请重新准备发行源码');
+		throw new Error('构建目录缺失或其平台、版本、提交或源码输入发生变化，请重新准备发行源码');
 	}
 	process.exit(0);
 }
@@ -41,41 +73,14 @@ if (packageJson.version !== metadata.MS_TAG) {
 	throw new Error('VS Code 源码版本与 upstream.lock.json 不符');
 }
 
-const vcs = ['packages/vscode', 'packages/vscodium'];
-const files = execFileSync('git', ['ls-files', '-z', '--deduplicate', '--cached', '--others',
-	'--exclude-standard', '--', ...vcs], { cwd: root, encoding: 'utf8', maxBuffer: 16 * 1024 * 1024 });
 rmSync(stage, { recursive: true, force: true });
-for (const relativePath of files.split('\0').filter(Boolean)) {
-	const prefix = vcs.find(dir => relativePath.startsWith(dir + '/'));
-	if (!prefix) {
-		continue;
-	}
-	const source = path.join(root, relativePath);
-	if (!existsSync(source)) {
-		continue;
-	}
-	const destination = path.join(stage, prefix === vcs[0] ? 'vscode' : '', relativePath.slice(prefix.length + 1));
+for (const [relativePath, source] of sourceFiles) {
+	const destination = path.join(stage, relativePath);
 	mkdirSync(path.dirname(destination), { recursive: true });
 	cpSync(source, destination, { verbatimSymlinks: true });
 }
-
-const cloudsolveFiles = git(cloudsolveRoot, ['ls-files', '--cached', '--recurse-submodules', '-z']);
-for (const file of cloudsolveFiles.split('\0').filter(Boolean)) {
-	const destination = path.join(stage, 'cloudsolve', file);
-	mkdirSync(path.dirname(destination), { recursive: true });
-	cpSync(path.join(cloudsolveRoot, file), destination, { verbatimSymlinks: true });
-}
-
-const localizationFiles = git(localizationRoot, ['ls-files', '--cached', '-z', '--', 'i18n', 'LICENSE.md']);
-for (const file of localizationFiles.split('\0').filter(Boolean)) {
-	const destination = path.join(stage, 'vscode-loc', file);
-	mkdirSync(path.dirname(destination), { recursive: true });
-	cpSync(path.join(localizationRoot, file), destination);
-}
 writeFileSync(path.join(stage, 'vscode-loc', '.vscodemo-commit'), localizationCommit + '\n');
 
-// 发布包继续使用安装器和上游打包任务约定的许可证文件名。
-cpSync(path.join(root, 'LICENSE'), path.join(stage, 'vscode/LICENSE.txt'));
 packageJson.version = metadata.RELEASE_VERSION;
 packageJson.author.name = metadata.APP_DISPLAY_NAME;
 writeFileSync(path.join(stage, 'vscode/package.json'), JSON.stringify(packageJson, null, 2) + '\n');
