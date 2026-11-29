@@ -745,6 +745,152 @@ suite('RibbonPart', () => {
 		assert.strictEqual(popup.childElementCount, 0);
 	});
 
+	test('switches ribbon display mode from the panel menu and restores focus', () => {
+		const popup = mainWindow.document.createElement('div');
+		fixture.append(popup);
+		let renderDisposable: IDisposable | undefined;
+		const contextViewService = {
+			showContextView: (delegate: IContextViewDelegate) => {
+				renderDisposable?.dispose();
+				popup.replaceChildren();
+				renderDisposable = delegate.render(popup);
+				delegate.focus?.();
+				return { close: () => renderDisposable?.dispose() };
+			},
+			hideContextView: () => renderDisposable?.dispose(),
+		} as unknown as IContextViewService;
+		ribbonRegistry.setTabs([contribution({
+			groups: [{
+				id: 'display-mode',
+				title: 'Display mode',
+				items: [{ command: 'test.display.mode', title: 'Command', icon: '$(add)' }],
+			}],
+		})]);
+		const part = createPart(undefined, undefined, [], contextViewService);
+
+		fixture.querySelector<HTMLButtonElement>('.ribbon-collapse.is-panel')!.click();
+		const items = popup.querySelectorAll<HTMLButtonElement>('.ribbon-display-mode-item');
+		assert.strictEqual(items.length, 2);
+		assert.strictEqual(items[0].getAttribute('aria-checked'), 'true');
+		assert.strictEqual(items[1].getAttribute('aria-checked'), 'false');
+
+		items[1].click();
+		assert.strictEqual(part.minimumHeight, 32);
+		const proxy = fixture.querySelector<HTMLButtonElement>('.ribbon-collapse.is-collapsed-proxy')!;
+		assert.strictEqual(proxy.hidden, false);
+		assert.strictEqual(mainWindow.document.activeElement, proxy);
+
+		proxy.click();
+		const collapsedItems = popup.querySelectorAll<HTMLButtonElement>('.ribbon-display-mode-item');
+		assert.strictEqual(collapsedItems.length, 2);
+		assert.strictEqual(collapsedItems[0].getAttribute('aria-checked'), 'false');
+		assert.strictEqual(collapsedItems[1].getAttribute('aria-checked'), 'true');
+
+		collapsedItems[0].click();
+		assert.strictEqual(part.minimumHeight, 130);
+		const expandedPanelButton = fixture.querySelector<HTMLButtonElement>('.ribbon-collapse.is-panel')!;
+		assert.strictEqual(mainWindow.document.activeElement, expandedPanelButton);
+	});
+
+	test('opens a folded gallery group grid with its dialog launcher', () => {
+		const popup = mainWindow.document.createElement('div');
+		fixture.append(popup);
+		let renderDisposable: IDisposable | undefined;
+		const contextViewService = {
+			showContextView: (delegate: IContextViewDelegate) => {
+				renderDisposable?.dispose();
+				popup.replaceChildren();
+				renderDisposable = delegate.render(popup);
+				delegate.focus?.();
+				return { close: () => renderDisposable?.dispose() };
+			},
+			hideContextView: () => renderDisposable?.dispose(),
+		} as unknown as IContextViewService;
+		const executed: unknown[][] = [];
+		const commandService = {
+			executeCommand: async (...args: unknown[]) => { executed.push(args); },
+		} as unknown as ICommandService;
+		ribbonRegistry.setTabs([contribution({
+			groups: [{
+				id: 'gallery',
+				title: 'Gallery',
+				layout: 'gallery',
+				dialogLauncher: { command: 'test.gallery.dialog', arguments: [7] },
+				items: [
+					{ command: 'test.gallery.one', title: 'One', icon: '$(add)' },
+					{ command: 'test.gallery.two', title: 'Two', icon: '$(remove)' },
+				],
+			}],
+		})]);
+		createPart(undefined, undefined, [], contextViewService, undefined, commandService);
+
+		const viewport = fixture.querySelector<HTMLElement>('.ribbon-scroll-viewport')!;
+		const groups = fixture.querySelector<HTMLElement>('.ribbon-groups')!;
+		Object.defineProperty(viewport, 'clientWidth', { configurable: true, value: 120 });
+		Object.defineProperty(groups, 'scrollWidth', { configurable: true, get: () => 400 });
+		mainWindow.dispatchEvent(new mainWindow.Event('resize'));
+
+		const group = fixture.querySelector<HTMLElement>('.ribbon-group')!;
+		assert.strictEqual(group.classList.contains('folded'), true);
+		group.querySelector<HTMLButtonElement>('.ribbon-group-dropdown')!.click();
+		assert.strictEqual(!!popup.querySelector('.ribbon-gallery'), true);
+		const launcher = popup.querySelector<HTMLButtonElement>('.ribbon-group-dialog')!;
+		assert.ok(launcher);
+		launcher.click();
+		assert.deepStrictEqual(executed, [['test.gallery.dialog', 7]]);
+	});
+
+	test('inherits omitted responsive size and style from the previous step', () => {
+		ribbonRegistry.setTabs([contribution({
+			groups: [{
+				id: 'responsive-inherit',
+				title: 'Responsive inherit',
+				items: [{
+					command: 'test.responsive.inherit',
+					title: 'Inherit',
+					icon: '$(add)',
+					responsive: [{ size: 'half' }, { style: 'icon' }],
+				}],
+			}],
+		})]);
+		createPart();
+
+		const viewport = fixture.querySelector<HTMLElement>('.ribbon-scroll-viewport')!;
+		const groups = fixture.querySelector<HTMLElement>('.ribbon-groups')!;
+		const button = fixture.querySelector<HTMLElement>('.ribbon-item[aria-label="Inherit"]')!;
+		Object.defineProperty(viewport, 'clientWidth', { configurable: true, value: 160 });
+		Object.defineProperty(groups, 'scrollWidth', {
+			configurable: true,
+			get: () => button.classList.contains('ribbon-item-icon-only') ? 140 : 260,
+		});
+		mainWindow.dispatchEvent(new mainWindow.Event('resize'));
+
+		assert.strictEqual(button.className, 'ribbon-item ribbon-item-half ribbon-item-icon-only');
+	});
+
+	test('closes the collapsed overlay on Escape and restores tab focus', () => {
+		ribbonRegistry.setTabs([contribution({
+			groups: [{
+				id: 'overlay',
+				title: 'Overlay',
+				items: [{ command: 'test.overlay.command', title: 'Command', icon: '$(add)' }],
+			}],
+		})]);
+		createPart();
+
+		const tab = fixture.querySelector<HTMLButtonElement>('.ribbon-tab[data-tab-id="test.ribbon.tab"]')!;
+		tab.dispatchEvent(new mainWindow.MouseEvent('dblclick', { bubbles: true }));
+		const collapsedTab = fixture.querySelector<HTMLButtonElement>('.ribbon-tab[data-tab-id="test.ribbon.tab"]')!;
+		collapsedTab.focus();
+		collapsedTab.dispatchEvent(new mainWindow.KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, cancelable: true }));
+
+		const overlay = mainWindow.document.querySelector<HTMLElement>('.ribbon-overlay')!;
+		assert.ok(overlay);
+		overlay.dispatchEvent(new mainWindow.KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+		assert.strictEqual(mainWindow.document.querySelector('.ribbon-overlay'), null);
+		assert.strictEqual(mainWindow.document.activeElement, collapsedTab);
+	});
+
 	test('shows reference icon dimensions for full, half and third buttons', () => {
 		ribbonRegistry.setTabs([contribution({
 			groups: [{
