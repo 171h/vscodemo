@@ -12,7 +12,7 @@ import { root, stateFile, stateContentsFile, computeState, computeContents, isUp
 import { ensureElectronTypes } from './electronTypes.ts';
 import { finishCloudSandbox } from './cloudSandbox.ts';
 
-import { installArgs, nodeGyp, pnpm, readNativeConfig } from './pnpm.ts';
+import { installArgs, nodeGyp, pnpm, pnpmBuildEnv, readNativeConfig } from './pnpm.ts';
 const rootNpmrcConfigKeys = getNpmrcConfigKeys(path.join(root, '.npmrc'));
 
 function log(dir: string, message: string) {
@@ -54,8 +54,8 @@ function spawnAsync(command: string, args: string[], opts: child_process.SpawnOp
 async function pnpmInstallAsync(dir: string, opts?: child_process.SpawnOptions): Promise<void> {
 	const cwd = path.join(root, dir);
 	const finalOpts: child_process.SpawnOptions = {
-		env: { ...process.env },
-		...(opts ?? {}),
+		...opts,
+		env: { ...(opts?.env ?? process.env), ...pnpmBuildEnv },
 		cwd,
 		shell: true,
 	};
@@ -85,6 +85,7 @@ async function pnpmInstallAsync(dir: string, opts?: child_process.SpawnOptions):
 			'-v', `${workspaceMount}:/root/vscode`,
 			...extraMounts,
 			...nativeEnvironment,
+			'-e', `PNPM_CONFIG_ALLOW_BUILDS=${pnpmBuildEnv.PNPM_CONFIG_ALLOW_BUILDS}`,
 			'-w', containerDir,
 			process.env['VSCODE_REMOTE_DEPENDENCIES_CONTAINER_NAME'],
 			'sh', '-c', 'if [ -x /root/vscode/.build/nodejs-musl/usr/local/bin/node ]; then export PATH=/root/vscode/.build/nodejs-musl/usr/local/bin:$PATH; fi; exec corepack pnpm@12.14.0 "$@"', 'pnpm', ...installArgs(cwd),

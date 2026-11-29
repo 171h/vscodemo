@@ -24,20 +24,26 @@ const allowedBuilds = [
 
 const deniedBuilds = ['@bazel/concatjs', 'cpu-features', 'es5-ext', 'husky', 'koffi', 'protobufjs', 'ssh2'];
 
+// Unlike --allow-build, the environment setting does not save decisions to pnpm-workspace.yaml.
+export const pnpmBuildEnv = {
+	PNPM_CONFIG_ALLOW_BUILDS: JSON.stringify(Object.fromEntries([
+		...allowedBuilds.map(name => [name, true]),
+		...deniedBuilds.map(name => [name, false]),
+	])),
+};
+
 export function installArgs(cwd: string) {
 	return [
 		'install', '--frozen-lockfile', '--node-linker=hoisted',
 		...(existsSync(path.join(cwd, 'pnpm-workspace.yaml')) ? [] : ['--ignore-workspace']),
 		'--config.package-import-method=copy',
-		...allowedBuilds.flatMap(name => ['--allow-build', name]),
-		...deniedBuilds.flatMap(name => ['--allow-build', '!' + name]),
 	];
 }
 
 export function installDependencies(cwd: string, env = process.env, force = false) {
 	const args = installArgs(cwd);
 	execFileSync(pnpm, force ? [...args, '--force'] : args, {
-		cwd, env, stdio: 'inherit', shell: process.platform === 'win32',
+		cwd, env: { ...env, ...pnpmBuildEnv }, stdio: 'inherit', shell: process.platform === 'win32',
 	});
 }
 
