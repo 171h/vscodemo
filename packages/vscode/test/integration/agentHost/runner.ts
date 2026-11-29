@@ -294,16 +294,17 @@ async function prepareTestRuntime(): Promise<void> {
 
 	mkdirSync(join(repoRoot, '.build', 'crashes'), { recursive: true });
 	if (!existsSync(join(repoRoot, 'node_modules'))) {
-		runSync(process.platform === 'win32' ? 'npm.cmd' : 'npm', ['install'], environment);
+		runSync('pnpm', ['run', 'install-fast'], environment);
 	}
 	const { shouldDownloadElectron } = await import('../../../build/lib/electronVersion.ts');
 	if (shouldDownloadElectron(repoRoot, environment)) {
-		runSync(process.platform === 'win32' ? 'npm.cmd' : 'npm', ['run', 'electron'], environment);
+		runSync('pnpm', ['run', 'electron'], environment);
 	}
 }
 
 function runSync(command: string, args: readonly string[], environment: NodeJS.ProcessEnv): void {
 	const result = spawnSync(command, args, {
+		shell: process.platform === 'win32',
 		cwd: repoRoot,
 		env: environment,
 		stdio: 'inherit',
