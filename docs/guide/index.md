@@ -73,7 +73,7 @@ GitHub 认证扩展源码位于 `packages/vscode/extensions/github-authenticatio
 
 GitHub 将同一次推送的检查关联到最新提交。查看失败时，可从汇总检查 `VSCodemo PR Gate` 定位到对应作业。合并条件、外部贡献和手动构建见 [AI 协作与交付手册](../ai/ai-collaboration-playbook.md#_3-1-按改动范围验证)。
 
-平台作业会验证并上传桌面归档、独立 CLI 归档及其 SHA-256 校验文件。Windows ARM64 在 Windows x64 上交叉构建，再由 Windows ARM64 runner 校验并运行打包后的 CLI。其余五个目标在构建 runner 上运行打包后的 CLI，以及宿主策略、Ribbon 和问题反馈回归测试。Alpine、AppImage 和其他 Linux 架构由发行工作流验证。
+平台作业会验证并上传桌面归档、独立 CLI 归档及其 SHA-256 校验文件。六个目标均从归档运行独立 CLI，并解包桌面应用验证工作台可以启动。Windows ARM64 在 Windows x64 上交叉构建，再到原生 ARM64 runner 执行冒烟测试。其余五个目标还在构建 runner 上运行宿主策略、Ribbon 和问题反馈回归测试。Alpine、AppImage 和其他 Linux 架构由发行工作流验证。
 
 ## 发行构建
 

@@ -215,12 +215,19 @@ jobs:
       VSCODEMO_SUBMODULES_READ_TOKEN: ${{ secrets.VSCODEMO_SUBMODULES_READ_TOKEN }}
 
   windows-arm64-smoke:
-    name: Packaged CLI smoke test / Windows ARM64
+    name: Packaged smoke tests / Windows ARM64
     needs: packages
     runs-on: windows-11-arm
-    timeout-minutes: 10
-    permissions: {}
+    timeout-minutes: 15
+    permissions:
+      contents: read
     steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: packages/vscode/.nvmrc
       - uses: actions/download-artifact@v4
         with:
           name: pr-cli-windows-arm64
@@ -247,6 +254,19 @@ jobs:
           }
           & $exe --version
           exit $LASTEXITCODE
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: pr-desktop-windows-arm64
+          path: desktop-artifact
+      - name: Launch the unpacked ARM64 desktop application
+        shell: pwsh
+        run: |
+          $archive = Get-ChildItem -LiteralPath desktop-artifact -Filter '*.zip' -File
+          if (@($archive).Count -ne 1) {
+            throw 'Expected one desktop archive.'
+          }
+          node packages/vscodium/scripts/lib/smoke-desktop-archive.mjs $archive.FullName
 
   gate:
     name: VSCodemo PR Gate

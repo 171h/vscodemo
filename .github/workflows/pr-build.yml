@@ -321,7 +321,7 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
-      # Windows ARM64 is cross-built on x64 and its CLI runs in the native gate job.
+      # Windows ARM64 is cross-built on x64 and runs the packaged smoke tests on a native runner.
       - name: Smoke-test the packaged CLI
         if: runner.os != 'Windows' || env.VSCODE_ARCH == 'x64'
         env:
@@ -335,17 +335,34 @@ jobs:
           fi
           "$cli" --version
 
+      - name: Install Playwright Chromium
+        if: runner.os != 'Windows' || env.VSCODE_ARCH == 'x64'
+        working-directory: build-output/vscodium/vscode
+        run: |
+          if [[ "$OS_NAME" == linux ]]; then
+            pnpm exec playwright install chromium --only-shell --with-deps
+          else
+            pnpm exec playwright install chromium --only-shell
+          fi
+
+      - name: Launch the unpacked desktop application
+        if: runner.os != 'Windows' || env.VSCODE_ARCH == 'x64'
+        env:
+          DESKTOP_ARCHIVE: ${{ steps.archives.outputs.desktop }}
+        run: |
+          smoke_script=packages/vscodium/scripts/lib/smoke-desktop-archive.mjs
+          if [[ "$OS_NAME" == linux ]]; then
+            xvfb-run -a node "$smoke_script" "$DESKTOP_ARCHIVE"
+          else
+            node "$smoke_script" "$DESKTOP_ARCHIVE"
+          fi
+
       - name: Run workbench regression tests
         if: runner.os != 'Windows' || env.VSCODE_ARCH == 'x64'
         working-directory: build-output/vscodium/vscode
         run: |
           pnpm run transpile-client
           pnpm run test-node --run src/vs/platform/policy/test/node/nativeManagedSettingsService.test.ts
-          if [[ "$OS_NAME" == linux ]]; then
-            pnpm exec playwright install chromium --only-shell --with-deps
-          else
-            pnpm exec playwright install chromium --only-shell
-          fi
           pnpm run test-browser-no-install --browser chromium \
             --run src/vs/workbench/test/browser/parts/ribbon/ribbonPart.test.ts \
             --run src/vs/workbench/contrib/issue/test/browser/baseIssueReporterService.test.ts
