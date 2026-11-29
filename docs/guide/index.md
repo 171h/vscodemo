@@ -29,7 +29,7 @@ CloudSolve 随桌面宿主加载，扩展 ID 为 `171h.cloudsolve`。构建读�
 
 发行版和桌面开发宿主都预装 `packages/vscode-loc` 中与宿主版本匹配的 14 个语言包，默认使用简体中文（`zh-CN`）。通过命令面板的 `Configure Display Language` 选择其他语言并重启。启动参数 `--locale` 优先于已保存的显示语言设置。开发时可运行 `pnpm dev:start --locale=en`，Windows 快捷方式可在「目标」的可执行文件路径后添加 `--locale=en`。语言参数在启动应用进程时生效，同一用户数据目录已打开时需要先退出应用。内置语言可离线使用，用户安装的同语种语言包优先。API 测试扩展和远程测试解析器保留在源码树，供测试运行器使用。客户端宿主内置 GitHub 认证扩展，供扩展请求 GitHub 会话或作为自有认证的开发基础。默认聊天登录保持停用。
 
-CloudSolve 和图标仓库都需要读取权限。修改子模块中的源码后，可在仓库根目录运行 `pnpm -C packages/vscode run gulp build-cloudsolve-extension` 重新打包，然后重载宿主。升级时检出目标提交，在父仓库提交 `packages/cloudsolve` 的 gitlink 变更。
+CloudSolve 和图标仓库都需要读取权限。修改子模块中的源码后，可在仓库根目录运行 `pnpm -C packages/vscode run gulp build-cloudsolve-extension` 重新打包，然后重载宿主。CloudSolve 扩展清单默认使用简体中文（`package.nls.json`），英文文案位于 `package.nls.en.json`。升级时检出目标提交，在父仓库提交 `packages/cloudsolve` 的 gitlink 变更。
 
 ## 账号认证
 

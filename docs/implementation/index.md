@@ -16,7 +16,7 @@
 
 宿主保留主题、Markdown、JSON、配置编辑与工作台显示相关扩展，以及 API 测试所依赖的语法定义和测试解析器。编译入口在 `packages/vscode/build/gulpfile.extensions.ts`，依赖安装入口在 `packages/vscode/build/npm/dirs.ts`，WebView 资源入口在 `packages/vscode/build/lib/extensions.ts`。调整扩展范围时同步检查这三处和测试入口。
 
-宿主构建通过 CloudSolve 的 VSIX 打包入口生成扩展，解包到 VS Code 的内置扩展目录。发行暂存包含 CloudSolve 与其图标子模块的受 Git 管理文件。
+宿主构建通过 CloudSolve 的 VSIX 打包入口生成扩展，解包到 VS Code 的内置扩展目录。发行暂存包含 CloudSolve 与其图标子模块的受 Git 管理文件。CloudSolve 扩展清单默认使用简体中文（`package.nls.json`），英文文案位于 `package.nls.en.json`；开发宿主直接读取默认清单，发行版按显示语言选择本地化文件。
 
 ## 源码导入与迁移
 
