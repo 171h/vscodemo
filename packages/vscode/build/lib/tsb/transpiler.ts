@@ -10,6 +10,7 @@ import path from 'node:path';
 import Vinyl from 'vinyl';
 import { cpus } from 'node:os';
 import { getTargetStringFromTsConfig } from '../tsconfigUtils.ts';
+import { qualifyDevelopmentNlsKeys } from '../devNls.ts';
 
 interface TranspileReq {
 	readonly tsSrcs: string[];
@@ -362,7 +363,7 @@ export class ESBuildTranspiler implements ITranspiler {
 		const t1 = Date.now();
 		const format = this.getModuleFormat(file.path);
 		const nodeModules = this._cmdLine.options.module === ts.ModuleKind.Node16 || this._cmdLine.options.module === ts.ModuleKind.NodeNext;
-		this._jobs.push(esbuild.transform(file.contents, {
+		this._jobs.push(esbuild.transform(qualifyDevelopmentNlsKeys(file.contents.toString(), file.path), {
 			...this._transformOpts,
 			format,
 			supported: {

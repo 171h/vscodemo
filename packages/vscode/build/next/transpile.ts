@@ -6,6 +6,7 @@
 import * as esbuild from 'esbuild';
 import * as fs from 'fs';
 import * as path from 'path';
+import { qualifyDevelopmentNlsKeys } from '../lib/devNls.ts';
 
 const UTF8_BOM = Buffer.from([0xef, 0xbb, 0xbf]);
 
@@ -29,7 +30,7 @@ const transformOptions: esbuild.TransformOptions = {
 
 export async function transpileFile(srcPath: string, destPath: string): Promise<void> {
 	const source = await fs.promises.readFile(srcPath, 'utf-8');
-	const result = await esbuild.transform(source, {
+	const result = await esbuild.transform(qualifyDevelopmentNlsKeys(source, srcPath), {
 		...transformOptions,
 		sourcefile: srcPath,
 	});

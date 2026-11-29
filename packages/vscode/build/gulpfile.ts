@@ -13,6 +13,7 @@ import * as compilation from './lib/compilation.ts';
 import * as task from './lib/gulp/task.ts';
 import * as util from './lib/util.ts';
 import { runEsbuildTranspile } from './lib/esbuild.ts';
+import { writeDevNlsMarker } from './lib/devNls.ts';
 
 // Extension point names
 task.task(compilation.compileExtensionPointNamesTask);
@@ -24,6 +25,8 @@ task.task(compilation.checkApiProposalNamesTask);
 task.task(compilation.compileApiProposalNamesTask);
 task.task(compilation.watchApiProposalNamesTask);
 
+const markLocalizedDevOutput = task.define('mark-localized-dev-output', () => writeDevNlsMarker('out'));
+
 // Client Transpile
 task.task(task.define('transpile-client-esbuild', task.series(
 	compilation.copyCodiconsTask,
@@ -31,11 +34,11 @@ task.task(task.define('transpile-client-esbuild', task.series(
 )));
 
 // Transpile only
-const transpileClientTask = task.define('transpile-client', task.series(util.rimraf('out'), compilation.transpileTask('src', 'out')));
+const transpileClientTask = task.define('transpile-client', task.series(util.rimraf('out'), compilation.transpileTask('src', 'out', true), markLocalizedDevOutput));
 task.task(transpileClientTask);
 
 // Fast compile for development time
-const compileClientTask = task.define('compile-client', task.series(util.rimraf('out'), compilation.copyCodiconsTask, compilation.compileApiProposalNamesTask, compilation.compileExtensionPointNamesTask, compilation.compileTask('src', 'out')));
+const compileClientTask = task.define('compile-client', task.series(util.rimraf('out'), compilation.copyCodiconsTask, compilation.compileApiProposalNamesTask, compilation.compileExtensionPointNamesTask, compilation.compileTask('src', 'out'), markLocalizedDevOutput));
 task.task(compileClientTask);
 
 const watchClientTask = task.define('watch-client', task.parallel(compilation.watchTypeCheckTask('src'), compilation.watchApiProposalNamesTask, compilation.watchExtensionPointNamesTask, compilation.watchCodiconsTask));

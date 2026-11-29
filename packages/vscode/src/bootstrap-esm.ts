@@ -245,15 +245,13 @@ async function doSetupNLS(): Promise<INLSConfiguration | undefined> {
 		}
 	}
 
-	if (
-		process.env['VSCODE_DEV'] ||	// no NLS support in dev mode
-		!messagesFile					// no NLS messages file
-	) {
+	if (!messagesFile) {
 		return undefined;
 	}
 
 	try {
-		globalThis._VSCODE_NLS_MESSAGES = JSON.parse((await fs.promises.readFile(messagesFile)).toString());
+		const messages = JSON.parse(await fs.promises.readFile(messagesFile, 'utf8'));
+		globalThis._VSCODE_NLS_MESSAGES = Array.isArray(messages) ? messages : messages.contents;
 	} catch (error) {
 		console.error(`Error reading NLS messages file ${messagesFile}: ${error}`);
 

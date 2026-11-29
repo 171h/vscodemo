@@ -4,6 +4,7 @@
  *--------------------------------------------------------------------------------------------*/
 
 import * as ts from 'typescript';
+import { SourceMapGenerator } from 'source-map';
 
 // ============================================================================
 // Types
@@ -17,6 +18,7 @@ export interface ISpan {
 export interface ILocalizeCall {
 	keySpan: ISpan;
 	key: string;
+	keyLiteralStart?: ts.LineAndCharacter;
 	valueSpan: ISpan;
 	value: string;
 }
@@ -216,7 +218,16 @@ export function analyzeLocalizeCalls(
 		.sort((a, b) => a.arguments[0].getStart() - b.arguments[0].getStart())
 		.map(e => {
 			const args = e.arguments;
+			const keyArgument = args[0];
+			const keyProperty = ts.isObjectLiteralExpression(keyArgument) && keyArgument.properties.find(
+				(property): property is ts.PropertyAssignment => ts.isPropertyAssignment(property)
+					&& (ts.isIdentifier(property.name) || ts.isStringLiteral(property.name)) && property.name.text === 'key'
+			);
+			const keyLiteral = keyProperty ? keyProperty.initializer : keyArgument;
 			return {
+				keyLiteralStart: ts.isStringLiteralLike(keyLiteral)
+					? ts.getLineAndCharacterOfPosition(sourceFile, keyLiteral.getStart() + 1)
+					: undefined,
 				keySpan: {
 					start: ts.getLineAndCharacterOfPosition(sourceFile, args[0].getStart()),
 					end: ts.getLineAndCharacterOfPosition(sourceFile, args[0].getEnd())
@@ -314,4 +325,87 @@ export class TextModel {
 export function parseLocalizeKeyOrValue(sourceExpression: string): string | { key: string; comment?: string[] } {
 	// eslint-disable-next-line no-eval
 	return eval(`(${sourceExpression})`);
+}
+
+export interface NLSEdit {
+	line: number;       // 0-based line in original source
+	startCol: number;   // 0-based start column in original
+	endCol: number;     // 0-based end column in original
+	newLength: number;  // length of replacement text
+}
+
+/**
+ * Generates a source map that maps from the NLS-transformed source back to the
+ * original source. esbuild composes this with its own bundle source map so that
+ * the final source map points all the way back to the untransformed TypeScript.
+ */
+export function generateNLSSourceMap(
+	originalSource: string,
+	filePath: string,
+	edits: NLSEdit[]
+): string {
+	const generator = new SourceMapGenerator();
+	generator.setSourceContent(filePath, originalSource);
+
+	const lines = originalSource.split('\n');
+
+	// Group edits by line
+	const editsByLine = new Map<number, NLSEdit[]>();
+	for (const edit of edits) {
+		let arr = editsByLine.get(edit.line);
+		if (!arr) {
+			arr = [];
+			editsByLine.set(edit.line, arr);
+		}
+		arr.push(edit);
+	}
+
+	for (let line = 0; line < lines.length; line++) {
+		const smLine = line + 1; // source maps use 1-based lines
+
+		// Always map start of line
+		generator.addMapping({
+			generated: { line: smLine, column: 0 },
+			original: { line: smLine, column: 0 },
+			source: filePath,
+		});
+
+		const lineEdits = editsByLine.get(line);
+		if (lineEdits) {
+			lineEdits.sort((a, b) => a.startCol - b.startCol);
+
+			let cumulativeShift = 0;
+
+			for (let i = 0; i < lineEdits.length; i++) {
+				const edit = lineEdits[i];
+				const origLen = edit.endCol - edit.startCol;
+
+				// Map start of edit: the replacement begins at the same original position
+				generator.addMapping({
+					generated: { line: smLine, column: edit.startCol + cumulativeShift },
+					original: { line: smLine, column: edit.startCol },
+					source: filePath,
+				});
+
+				cumulativeShift += edit.newLength - origLen;
+
+				// Source maps don't interpolate columns — each query resolves to the
+				// last segment with generatedColumn <= queryColumn. A single mapping
+				// at edit-end would cause every subsequent column on this line to
+				// collapse to that one original position. Add per-column identity
+				// mappings from edit-end to the next edit (or end of line) so that
+				// esbuild's source-map composition preserves fine-grained accuracy.
+				const nextBound = i + 1 < lineEdits.length ? lineEdits[i + 1].startCol : lines[line].length;
+				for (let origCol = edit.endCol; origCol < nextBound; origCol++) {
+					generator.addMapping({
+						generated: { line: smLine, column: origCol + cumulativeShift },
+						original: { line: smLine, column: origCol },
+						source: filePath,
+					});
+				}
+			}
+		}
+	}
+
+	return generator.toString();
 }

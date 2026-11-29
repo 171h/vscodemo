@@ -45,6 +45,12 @@ async function getElectron() {
 async function ensureCompiled() {
 	if (!(await exists('out'))) {
 		await runProcess(pnpm, ['run', 'compile']);
+	} else {
+		const { devNlsMarker } = await import('./devNls.ts');
+		if (!(await exists(path.join('out', devNlsMarker)))) {
+			console.log('Rebuilding desktop development output with display language support…');
+			await runProcess(pnpm, ['run', 'transpile-client']);
+		}
 	}
 }
 

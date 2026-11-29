@@ -5,6 +5,7 @@
 
 import { IProcessEnvironment } from '../../../common/platform.js';
 import { IProductConfiguration } from '../../../common/product.js';
+import { INLSMessages } from '../../../../nls.js';
 
 
 // #######################################################################
@@ -63,7 +64,7 @@ export interface ISandboxConfiguration {
 		 * All NLS messages produced by `localize` and `localize2` calls
 		 * under `src/vs`.
 		 */
-		messages: string[];
+		messages: INLSMessages;
 
 		/**
 		 * The actual language of the NLS messages (e.g. 'en', de' or 'pt-br').

@@ -7,7 +7,7 @@ import assert from 'assert';
 import { createHash } from 'crypto';
 import { promises } from 'fs';
 import { tmpdir } from 'os';
-import { ILanguagePacks } from '../../../nls.js';
+import { ILanguagePacks, localize, localize2 } from '../../../nls.js';
 import { join } from '../../common/path.js';
 import { IResolveNLSConfigurationContext, resolveNLSConfiguration } from '../../node/nls.js';
 import { Promises } from '../../node/pfs.js';
@@ -87,6 +87,30 @@ suite('NLS configuration', () => {
 		const messages: string[] = JSON.parse(await promises.readFile(configuration.languagePack.messagesFile, 'utf8'));
 		return { ...configuration.languagePack, messages };
 	}
+
+	test('reads a development language pack without a build commit or numbered NLS files', async () => {
+		process.env['VSCODE_DEV'] = '1';
+		const configuration = await resolveNLSConfiguration({
+			userLocale: 'de', osLocale: 'en', userDataPath, commit: undefined, nlsMetadataPath: testDir,
+		});
+		assert.ok(configuration.languagePack);
+		assert.strictEqual(configuration.resolvedLanguage, 'de');
+		assert.strictEqual(configuration.languagePack.messagesFile, join(testDir, 'main.i18n.json'));
+		const translations = JSON.parse(await promises.readFile(configuration.languagePack.translationsConfigFile, 'utf8'));
+		assert.strictEqual(translations.vscode, configuration.languagePack.messagesFile);
+	});
+
+	test('keeps repeated development keys scoped to the module and preserves English originals', () => {
+		const previous = globalThis._VSCODE_NLS_MESSAGES;
+		globalThis._VSCODE_NLS_MESSAGES = { 'vs/a': { open: 'Öffnen {0}' }, 'vs/b': { open: 'Auf' } };
+		try {
+			assert.strictEqual(localize(['vs/a', 'open'].join('#'), 'Open {0}', 'file'), 'Öffnen file');
+			assert.deepStrictEqual(localize2({ key: ['vs/b', 'open'].join('#'), comment: [] }, 'Open'), { value: 'Auf', original: 'Open' });
+			assert.strictEqual(localize(['vs/c', 'open'].join('#'), 'Open'), 'Open');
+		} finally {
+			globalThis._VSCODE_NLS_MESSAGES = previous;
+		}
+	});
 
 	test('uses a bundled language pack with a fresh profile and prefers a user-installed pack', async () => {
 		const manifestPath = join(testDir, 'extensions', 'vscode-language-pack-de');

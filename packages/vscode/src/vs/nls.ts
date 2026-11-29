@@ -3,7 +3,9 @@
  *  Licensed under the MIT License. See License.txt in the project root for license information.
  *--------------------------------------------------------------------------------------------*/
 
-export function getNLSMessages(): string[] {
+export type INLSMessages = string[] | Record<string, Record<string, string>>;
+
+export function getNLSMessages(): INLSMessages {
 	return globalThis._VSCODE_NLS_MESSAGES;
 }
 
@@ -86,7 +88,7 @@ export function localize(data: ILocalizeInfo | string /* | number when built */,
 	if (typeof data === 'number') {
 		return _format(lookupMessage(data, message), args);
 	}
-	return _format(message, args);
+	return _format(lookupDevelopmentMessage(data, message), args);
 }
 
 /**
@@ -95,7 +97,8 @@ export function localize(data: ILocalizeInfo | string /* | number when built */,
  * depending on the target context.
  */
 function lookupMessage(index: number, fallback: string | null): string {
-	const message = getNLSMessages()?.[index];
+	const messages = getNLSMessages();
+	const message = Array.isArray(messages) ? messages[index] : undefined;
 	if (typeof message !== 'string') {
 		if (typeof fallback === 'string') {
 			return fallback;
@@ -103,6 +106,20 @@ function lookupMessage(index: number, fallback: string | null): string {
 		throw new Error(`!!! NLS MISSING: ${index} !!!`);
 	}
 	return message;
+}
+
+function lookupDevelopmentMessage(data: ILocalizeInfo | string, fallback: string): string {
+	const messages = getNLSMessages();
+	if (!messages || Array.isArray(messages)) {
+		return fallback;
+	}
+	const key = typeof data === 'string' ? data : data.key;
+	const separator = key.indexOf('#');
+	if (separator < 0) {
+		return fallback;
+	}
+	const translated = messages[key.slice(0, separator)]?.[key.slice(separator + 1)];
+	return typeof translated === 'string' && translated.length > 0 ? translated : fallback;
 }
 
 /**
@@ -143,7 +160,7 @@ export function localize2(data: ILocalizeInfo | string /* | number when built */
 	if (typeof data === 'number') {
 		message = lookupMessage(data, originalMessage);
 	} else {
-		message = originalMessage;
+		message = lookupDevelopmentMessage(data, originalMessage);
 	}
 
 	const value = _format(message, args);
