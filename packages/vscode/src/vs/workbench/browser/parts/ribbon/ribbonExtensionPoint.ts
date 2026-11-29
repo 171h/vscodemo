@@ -48,6 +48,7 @@ export interface IRibbonCustomContentContribution {
 export interface IRibbonMenuContribution {
 	readonly items?: readonly IRibbonItemContribution[];
 	readonly custom?: IRibbonCustomContentContribution;
+	/** Actions rendered at the bottom of a panel; ignored unless `layout` is `panel`. */
 	readonly footer?: readonly IRibbonItemContribution[];
 	readonly layout?: RibbonMenuLayout;
 	readonly title?: string;
@@ -65,7 +66,9 @@ export interface IRibbonItemContribution {
 	readonly tooltip?: string;
 	readonly keybinding?: string;
 	readonly preview?: string;
+	/** Only rendered in menus, panels and galleries. */
 	readonly heading?: boolean;
+	/** Only rendered in menus, panels and galleries. */
 	readonly separator?: boolean;
 	readonly disabled?: boolean;
 	readonly placeholder?: boolean;
@@ -77,7 +80,6 @@ export interface IRibbonItemContribution {
 	readonly order?: number;
 	readonly when?: string;
 	readonly arguments?: readonly unknown[];
-
 }
 
 export interface IRibbonGroupContribution {
@@ -170,24 +172,26 @@ const ribbonCustomContentSchema: IJSONSchema = {
 };
 
 const ribbonIconProperty: IJSONSchema = {
-description: localize('ribbon.icon', "Theme icon such as `{0}`, an extension-relative icon path, or light and dark icon paths.", '$(add)'),
+	description: localize('ribbon.icon', "Theme icon such as `{0}`, an extension-relative icon path, or light and dark icon paths.", '$(add)'),
 	anyOf: [
 		{ type: 'string' },
 		{ type: 'object', required: ['light', 'dark'], additionalProperties: false, properties: { light: { type: 'string' }, dark: { type: 'string' } } },
 	],
 };
 
+const ribbonItemBranches: IJSONSchema[] = [
+	{ required: ['title', 'heading'], properties: { heading: { const: true } }, not: { anyOf: [{ required: ['command'] }, { required: ['menu'] }] } },
+	{ required: ['separator'], properties: { separator: { const: true } }, not: { anyOf: [{ required: ['command'] }, { required: ['menu'] }] } },
+	{ required: ['title', 'placeholder'], properties: { placeholder: { const: true } }, not: { anyOf: [{ required: ['command'] }, { required: ['menu'] }] } },
+	{ required: ['title', 'icon', 'command'], not: { required: ['menu'] }, properties: { type: { enum: ['button'] } } },
+	{ required: ['title', 'icon', 'type', 'command', 'menu'], properties: { type: { enum: ['splitButton'] } } },
+	{ required: ['title', 'icon', 'type', 'menu'], not: { required: ['command'] }, properties: { type: { enum: ['dropdown'] } } },
+];
+
 const ribbonItemSchema: IJSONSchema = {
 	type: 'object',
 	additionalProperties: false,
-	oneOf: [
-		{ required: ['title', 'heading'], properties: { heading: { const: true } }, not: { anyOf: [{ required: ['command'] }, { required: ['menu'] }] } },
-		{ required: ['separator'], properties: { separator: { const: true } }, not: { anyOf: [{ required: ['command'] }, { required: ['menu'] }] } },
-		{ required: ['title', 'placeholder'], properties: { placeholder: { const: true } }, not: { anyOf: [{ required: ['command'] }, { required: ['menu'] }] } },
-		{ required: ['title', 'icon', 'command'], not: { required: ['menu'] }, properties: { type: { enum: ['button'] } } },
-		{ required: ['title', 'icon', 'type', 'command', 'menu'], properties: { type: { enum: ['splitButton'] } } },
-		{ required: ['title', 'icon', 'type', 'menu'], not: { required: ['command'] }, properties: { type: { enum: ['dropdown'] } } },
-	],
+	oneOf: ribbonItemBranches,
 	properties: {
 		type: { type: 'string', enum: ['button', 'splitButton', 'dropdown'], default: 'button', description: localize('ribbon.itemType', "A command button, an Office-style split button, or a menu-only dropdown button.") },
 		command: { type: 'string', description: localize('ribbon.command', "Identifier of a command declared in the commands contribution point.") },
@@ -244,13 +248,23 @@ const ribbonItemSchema: IJSONSchema = {
 			properties: {
 				items: { type: 'array', minItems: 1, items: { $ref: '#/definitions/ribbonItem' } },
 				custom: ribbonCustomContentSchema,
-				footer: { type: 'array', items: { $ref: '#/definitions/ribbonItem' } },
+				footer: {
+					type: 'array',
+					items: { $ref: '#/definitions/ribbonItem' },
+					description: localize('ribbon.menuFooter', "Actions rendered at the bottom of a panel; ignored unless layout is 'panel'."),
+				},
 				layout: { type: 'string', enum: ['menu', 'panel', 'gallery'], default: 'menu', description: localize('ribbon.menuLayout', "Popup style: a vertical command menu, a panel with large-icon buttons, or a gallery of previews.") },
 				title: { type: 'string', description: localize('ribbon.menuTitle', "Optional panel header shown when layout is 'panel'.") },
-				columns: { type: 'number', minimum: 1, maximum: 8, default: 3, description: localize('ribbon.menuColumns', "Suggested column count for panel layout.") },
+				columns: { type: 'number', minimum: 1, maximum: 8, description: localize('ribbon.menuColumns', "Suggested column count. Defaults to 3 for panel and 4 for gallery.") },
 			},
 		},
 	},
+};
+
+const ribbonGroupItemSchema: IJSONSchema = {
+	...ribbonItemSchema,
+	oneOf: ribbonItemBranches.slice(2),
+	not: { anyOf: [{ required: ['heading'] }, { required: ['separator'] }] },
 };
 
 const ribbonGroupSchema: IJSONSchema = {
@@ -262,7 +276,7 @@ const ribbonGroupSchema: IJSONSchema = {
 		title: { type: 'string' },
 		order: orderProperty,
 		when: whenProperty,
-		items: { type: 'array', minItems: 1, items: ribbonItemSchema },
+		items: { type: 'array', minItems: 1, items: ribbonGroupItemSchema },
 		layout: { type: 'string', enum: ['default', 'gallery'], default: 'default' },
 		dialogLauncher: {
 			type: 'object',
