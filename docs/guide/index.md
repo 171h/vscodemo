@@ -19,6 +19,8 @@ Node.js 以 `packages/vscode/.nvmrc` 为准，pnpm 版本记录在根 `package.j
 
 首次下载 Electron 时，命令会优先使用 `HTTPS_PROXY` 或 `HTTP_PROXY`。Windows 未设置这些变量时会读取系统代理，`NO_PROXY` 仍可指定直连地址。也可通过 `ELECTRON_MIRROR` 使用提供相同发布文件的镜像，构建会校验仓库锁定的 SHA-256 值。
 
+默认配色为 2026 浅色。自定义标题栏右侧的主题按钮可切换 2026 浅色、2026 深色或跟随系统。跟随系统沿用设置中配置的首选浅色和深色主题。
+
 ## 客户端宿主的内置扩展
 
 CloudSolve 随桌面宿主加载，扩展 ID 为 `171h.cloudsolve`。构建读取 `packages/cloudsolve/apps/vscode`，用子模块锁定的 pnpm workspace 构建并打包扩展。启动后可打开 `.vsys` 文件使用 CloudSolve。

@@ -7,6 +7,17 @@ const vscodeRoot = path.resolve(import.meta.dirname, '../..');
 const packPrefix = 'vscode-language-pack-';
 const stagingMarker = '.vscodemo-commit';
 
+const zhCNWorkbenchTranslations = {
+	'vs/workbench/browser/parts/titlebar/titlebarPart': {
+		themeSwitcher: '切换颜色主题',
+	},
+	'vs/workbench/browser/parts/titlebar/titlebarThemeSwitcher': {
+		followSystem: '跟随系统',
+		lightTheme: '浅色',
+		darkTheme: '深色',
+	},
+};
+
 export async function buildBuiltinLanguagePacks(): Promise<void> {
 	const source = path.join(vscodeRoot, '../vscode-loc');
 	const i18nPath = path.join(source, 'i18n');
@@ -25,7 +36,7 @@ export async function buildBuiltinLanguagePacks(): Promise<void> {
 	const commit = stagedCommit?.trim() ?? execFileSync('git', ['rev-parse', 'HEAD'], { cwd: source, encoding: 'utf8' }).trim();
 	const extensionsPath = path.join(vscodeRoot, 'extensions');
 	const marker = path.join(vscodeRoot, '.build', 'builtin-language-packs.json');
-	const snapshot = JSON.stringify({ commit, packs });
+	const snapshot = JSON.stringify({ commit, packs, zhCNWorkbenchTranslations });
 	const current = await readFile(marker, 'utf8').catch((error: NodeJS.ErrnoException) => {
 		if (error.code !== 'ENOENT') { throw error; }
 		return undefined;
@@ -48,6 +59,14 @@ export async function buildBuiltinLanguagePacks(): Promise<void> {
 			await cp(path.join(packSource, file), path.join(destination, file), { recursive: true });
 		}
 		await cp(path.join(source, 'LICENSE.md'), path.join(destination, 'LICENSE.md'));
+		if (name === `${packPrefix}zh-hans`) {
+			const translationsPath = path.join(destination, 'translations', 'main.i18n.json');
+			const translations = JSON.parse(await readFile(translationsPath, 'utf8'));
+			for (const [module, messages] of Object.entries(zhCNWorkbenchTranslations)) {
+				translations.contents[module] = { ...translations.contents[module], ...messages };
+			}
+			await writeFile(translationsPath, JSON.stringify(translations));
+		}
 	}
 
 	await mkdir(path.dirname(marker), { recursive: true });
