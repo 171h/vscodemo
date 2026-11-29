@@ -944,6 +944,9 @@ export class RibbonPart extends Part implements IRibbonService {
 			primary.disabled = !enabled;
 			primary.title = tooltip;
 			primary.setAttribute('aria-label', localize('ribbon.runCommand', "Run {0}", title));
+			if (item.pressed !== undefined) {
+				primary.setAttribute('aria-pressed', String(item.pressed));
+			}
 			this.renderContributionIcon(append(primary, $('.ribbon-item-icon')), tab, item.icon);
 			append(primary, $('span.ribbon-item-label.ribbon-split-primary-label')).textContent = title;
 			const trigger = append(split, $<HTMLButtonElement>('button.ribbon-dropdown-trigger', { type: 'button' }));
@@ -967,6 +970,9 @@ export class RibbonPart extends Part implements IRibbonService {
 		this.renderDropdownLabel(append(button, $('.ribbon-dropdown-footer')), title, location);
 		this.bindMenuTrigger(button, title, store, last => openMenu(button, last), item.menu?.layout === 'panel' || item.menu?.layout === 'gallery', location === 'menu');
 		button.title = tooltip;
+		if (item.pressed !== undefined) {
+			button.setAttribute('aria-pressed', String(item.pressed));
+		}
 		this.bindFlyoutHover(button, item, store, openNestedMenu);
 		return button;
 	}
@@ -1194,11 +1200,22 @@ export class RibbonPart extends Part implements IRibbonService {
 				const button = this.renderContributionItem(list, tab, item, true, store, openNested, layout);
 				if (layout === 'menu' && parent.getAttribute('role') === 'menu') {
 					const split = button.closest('.ribbon-dropdown-item:not(.ribbon-dropdown-single)');
-					for (const action of split?.querySelectorAll('button') ?? [button]) {
-						action.setAttribute('role', item.pressed === undefined ? 'menuitem' : 'menuitemcheckbox');
+					if (split) {
+						const primary = split.querySelector<HTMLButtonElement>('.ribbon-dropdown-primary');
+						const trigger = split.querySelector<HTMLButtonElement>('.ribbon-dropdown-trigger');
+						if (primary) {
+							primary.setAttribute('role', item.pressed === undefined ? 'menuitem' : 'menuitemcheckbox');
+							if (item.pressed !== undefined) {
+								primary.removeAttribute('aria-pressed');
+								primary.setAttribute('aria-checked', String(item.pressed));
+							}
+						}
+						trigger?.setAttribute('role', 'menuitem');
+					} else {
+						button.setAttribute('role', item.pressed === undefined ? 'menuitem' : 'menuitemcheckbox');
 						if (item.pressed !== undefined) {
-							action.removeAttribute('aria-pressed');
-							action.setAttribute('aria-checked', String(item.pressed));
+							button.removeAttribute('aria-pressed');
+							button.setAttribute('aria-checked', String(item.pressed));
 						}
 					}
 				}
@@ -1259,6 +1276,9 @@ export class RibbonPart extends Part implements IRibbonService {
 		button.title = item.tooltip ?? title;
 		button.disabled = !!(item.disabled || item.placeholder || (!item.menu && !this.isContributionCommandEnabled(item.command)));
 		button.setAttribute('aria-label', title);
+		if (item.pressed !== undefined) {
+			button.setAttribute('aria-pressed', String(item.pressed));
+		}
 		const preview = append(button, $('span.ribbon-gallery-preview'));
 		if (item.preview) {
 			const source = /^data:image\//i.test(item.preview) ? item.preview : FileAccess.uriToBrowserUri(resources.joinPath(tab.extensionLocation, item.preview)).toString(true);

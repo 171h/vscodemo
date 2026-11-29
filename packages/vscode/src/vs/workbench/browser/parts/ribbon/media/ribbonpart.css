@@ -776,8 +776,13 @@
 }
 
 .ribbon-item[aria-pressed="true"],
+.ribbon-dropdown-primary[aria-pressed="true"],
+.ribbon-gallery-item[aria-pressed="true"],
+.ribbon-gallery-tile[aria-pressed="true"],
 .ribbon-dropdown-single[aria-expanded="true"],
 .ribbon-group-dropdown[aria-expanded="true"],
+.ribbon-menu-items .ribbon-menu-item[aria-checked="true"],
+.ribbon-menu-items .ribbon-dropdown-primary[aria-checked="true"],
 .ribbon-dropdown-item:has(.ribbon-dropdown-trigger[aria-expanded="true"]) {
 	background: var(--vscode-toolbar-activeBackground, var(--vscode-toolbar-hoverBackground));
 	box-shadow: inset 0 0 0 1px var(--vscode-contrastActiveBorder, transparent);

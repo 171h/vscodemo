@@ -283,6 +283,85 @@ suite('RibbonPart', () => {
 		assert.match(frame.srcdoc, /id="custom"/);
 	});
 
+	test('reflects pressed state for buttons, split buttons, dropdowns and galleries', () => {
+		const popup = mainWindow.document.createElement('div');
+		fixture.append(popup);
+		let renderDisposable: IDisposable | undefined;
+		const contextViewService = {
+			showContextView: (delegate: IContextViewDelegate) => {
+				renderDisposable?.dispose();
+				popup.replaceChildren();
+				renderDisposable = delegate.render(popup);
+				delegate.focus?.();
+				return { close: () => renderDisposable?.dispose() };
+			},
+			hideContextView: () => renderDisposable?.dispose(),
+		} as unknown as IContextViewService;
+		ribbonRegistry.setTabs([contribution({
+			groups: [
+				{
+					id: 'pressed',
+					title: 'Pressed',
+					items: [
+						{ command: 'test.pressed.button', title: 'Pressed button', icon: '$(add)', pressed: true },
+						{
+							type: 'splitButton',
+							command: 'test.pressed.split',
+							title: 'Pressed split',
+							icon: '$(play)',
+							pressed: true,
+							menu: { items: [{ command: 'test.pressed.splitChild', title: 'Split child', icon: '$(check)' }] },
+						},
+						{
+							type: 'dropdown',
+							title: 'Pressed dropdown',
+							icon: '$(tools)',
+							pressed: true,
+							menu: {
+								items: [
+									{ command: 'test.pressed.toggle', title: 'Pressed toggle', icon: '$(check)', pressed: true },
+									{
+										type: 'splitButton',
+										command: 'test.pressed.menuSplit',
+										title: 'Menu split',
+										icon: '$(play)',
+										pressed: true,
+										menu: { items: [{ command: 'test.pressed.menuSplitChild', title: 'Child', icon: '$(check)' }] },
+									},
+								],
+							},
+						},
+					],
+				},
+				{
+					id: 'gallery',
+					title: 'Gallery',
+					layout: 'gallery',
+					items: [{ command: 'test.pressed.gallery', title: 'Pressed gallery', icon: '$(star)', pressed: true }],
+				},
+			],
+		})]);
+		createPart(undefined, undefined, [], contextViewService);
+
+		assert.strictEqual(fixture.querySelector<HTMLElement>('.ribbon-item[aria-label="Pressed button"]')?.getAttribute('aria-pressed'), 'true');
+		assert.strictEqual(fixture.querySelector<HTMLElement>('.ribbon-dropdown-primary')?.getAttribute('aria-pressed'), 'true');
+		assert.strictEqual(fixture.querySelector<HTMLElement>('.ribbon-dropdown-single')?.getAttribute('aria-pressed'), 'true');
+		assert.strictEqual(fixture.querySelector<HTMLElement>('.ribbon-gallery-tile')?.getAttribute('aria-pressed'), 'true');
+
+		fixture.querySelector<HTMLButtonElement>('.ribbon-dropdown-single')!.click();
+		const toggle = popup.querySelector<HTMLElement>('.ribbon-menu-item[aria-label="Pressed toggle"]')!;
+		assert.strictEqual(toggle.getAttribute('role'), 'menuitemcheckbox');
+		assert.strictEqual(toggle.getAttribute('aria-checked'), 'true');
+		assert.strictEqual(toggle.getAttribute('aria-pressed'), null);
+		const menuSplit = popup.querySelector<HTMLElement>('.ribbon-dropdown-item:not(.ribbon-dropdown-single)')!;
+		const primary = menuSplit.querySelector<HTMLElement>('.ribbon-dropdown-primary')!;
+		const trigger = menuSplit.querySelector<HTMLElement>('.ribbon-dropdown-trigger')!;
+		assert.strictEqual(primary.getAttribute('role'), 'menuitemcheckbox');
+		assert.strictEqual(primary.getAttribute('aria-checked'), 'true');
+		assert.strictEqual(trigger.getAttribute('role'), 'menuitem');
+		assert.strictEqual(trigger.getAttribute('aria-checked'), null);
+	});
+
 	test('navigates nested dropdowns inside one context view and closes after running a command', () => {
 		const popup = mainWindow.document.createElement('div');
 		fixture.append(popup);
