@@ -1,8 +1,9 @@
 # 扩展贡献 Ribbon
 
 VSCodemo 在 Banner 下方提供横跨窗口的 Ribbon Part。Ribbon 默认展开，可记忆
-折叠状态和最后选择的标签；折叠后点击标签会临时覆盖编辑区顶部，执行命令、点击
-外部或按 `Escape` 后关闭。
+折叠状态和最后选择的标签；右下角的显示方式菜单可切换“始终显示功能区”和“仅显示选项卡”，双击标签也可切换。
+折叠后点击标签会临时覆盖编辑区顶部。执行命令或点击外部可关闭覆盖层，按 `Escape` 会先关闭
+当前子菜单。标签获得焦点时按 `↓` 可进入功能区。
 
 Ribbon 内置 `File`、`View`、`Help` 三个标签，并复用原有顶部菜单命令；在中文语言
 环境中，内置标签和其功能组显示中文。扩展声明的标签则按扩展自身的本地化机制解析
@@ -19,7 +20,8 @@ Ribbon 内置 `File`、`View`、`Help` 三个标签，并复用原有顶部菜�
 悬浮滚动按钮。原生横向滚动条始终隐藏，滚动到最左或最右边界时，对应方向的按钮也
 会隐藏。功能组被折叠后，分组位置只剩一个下拉触发按钮，点击它会弹出**该分组在
 未折叠时的原样内容**（同一组按钮节点、横向 6 行网格、`full` / `half` / `third`
-三种尺寸与 `splitButton` 双层结构都保持不变），无需任何额外声明。
+三种尺寸与 `splitButton` 双层结构均按声明的初始布局显示）。只有一个下拉按钮的普通功能组
+保留原下拉入口。
 
 Activity Bar、任务列表上下文菜单和顶部 `File` / `View` / `Help` 菜单不会因 Ribbon
 而失效。扩展应复用已有命令，在保留原入口的同时，将高频功能声明到
@@ -155,6 +157,8 @@ contributes.ribbon
 | `id` | 是 | 在当前标签内唯一，推荐使用稳定的语义名称 |
 | `title` | 是 | 显示在按钮下方的分组文案 |
 | `items` | 是 | 至少包含一个按钮 |
+| `layout` | 否 | `default` 显示六轨按钮区，`gallery` 显示可横向滚动的预览卡片，折叠后在弹层中按网格显示 |
+| `dialogLauncher` | 否 | 分组右下角的命令入口，包含必填的 `command` 及可选的 `title`、`icon` 和 `arguments` |
 | `order` | 否 | 数字越小越靠前，缺省值为 `0` |
 | `when` | 否 | 控制整个分组是否显示的 Context Key 表达式 |
 
@@ -166,10 +170,10 @@ contributes.ribbon
 | `command` | 条件必填 | `button`、`splitButton` 必填；`contributes.commands` 中已注册的命令 ID |
 | `title` | 是 | 按钮文案和无障碍标签；`icon` 样式下不显示文案 |
 | `icon` | 是 | Codicon、扩展相对资源路径或深浅主题资源对象 |
-| `menu` | 条件必填 | `splitButton`、`dropdown` 的菜单内容，可包含 `items` 和/或 `custom`；还可通过 `layout` 选择竖排菜单或 Word 风格面板（见 [Word 风格面板下拉](#word-风格面板下拉)） |
+| `menu` | 条件必填 | `splitButton`、`dropdown` 的菜单内容，可包含 `items`、`custom` 或面板底部的 `footer`，通过 `layout` 选择竖排菜单、面板或图库（见 [Word 风格面板下拉](#word-风格面板下拉)） |
 | `size` | 否 | `full`、`half` 或 `third`，缺省为 `full` |
 | `style` | 否 | 紧凑按钮使用 `icon` 或 `iconAndLabel`，缺省为 `iconAndLabel` |
-| `responsive` | 否 | 宽度不足时依次尝试的 `{ size, style? }` 布局数组 |
+| `responsive` | 否 | 宽度不足时依次尝试的 `{ size?, style? }` 布局数组，省略的值沿用上一档 |
 | `responsiveMenu` | 否 | 将相近按钮动态合并为下拉菜单的 `{ id, title, icon }` 声明 |
 | `order` | 否 | 数字越小越靠前，缺省值为 `0` |
 | `when` | 否 | 控制按钮是否显示的 Context Key 表达式 |
@@ -197,7 +201,8 @@ contributes.ribbon
 ### 按钮尺寸、行数与样式
 
 Ribbon 的 74px 按钮区按 6 个逻辑轨道布局。按钮尺寸决定占用轨道数，也就决定了
-一个功能组内可以形成的行数：
+一个功能组内可以形成的行数。全高图标为 37px，半高为 22px，三分之一高为 18px。
+Codicon 和扩展图片采用相同的正方形图标区域，图片按当前主题的图标前景色绘制。
 
 | `size` | 按钮高度 | 同尺寸按钮行数 | 显示方式 |
 | --- | --- | --- | --- |
@@ -267,7 +272,8 @@ Ribbon 的 74px 按钮区按 6 个逻辑轨道布局。按钮尺寸决定占用�
 - `dropdown`：Office 风格单体下拉按钮。图标、标题和箭头属于同一个按钮，点击只展开
   `menu`，不执行命令，因此不填写 `command`。
 
-两种下拉组件固定使用全高纵向布局，`size`、`style` 只影响普通 `button`。示例：
+两种下拉组件默认使用全高纵向布局，也支持 `size`、`style` 和 `responsive`。
+半高和三分之一高的分割按钮将主命令和下拉触发区横向排列。示例：
 
 ```jsonc
 {
@@ -303,9 +309,10 @@ Ribbon 的 74px 按钮区按 6 个逻辑轨道布局。按钮尺寸决定占用�
 ```
 
 菜单的 `items` 使用与 Ribbon 面板相同的 item 格式，因此支持普通按钮、分割下拉按钮、
-单体下拉按钮、图标、尺寸、样式、`when`、`arguments` 和命令可用状态。菜单可以继续
-嵌套；进入下一级时仍复用当前弹层，并显示“返回”按钮回到上一级，不会替换 Context
-View 或丢失锚点。功能组因宽度不足折叠时，也会保留这些组件，而不是降级为仅命令列表。
+单体下拉按钮、图标、`when`、`arguments` 和命令可用状态。默认的
+`submenuMode: "replace"` 在当前弹层内显示子菜单，
+可点击“返回”或按 `←`、`Escape` 回到上一级。`submenuMode: "flyout"` 在父菜单旁边展开，
+可悬停、点击或按 `→` 打开。功能组因宽度不足折叠时，弹层仍显示组内按钮和原有菜单。
 
 ### 自定义 HTML 与 CSS
 
@@ -360,14 +367,25 @@ View 或丢失锚点。功能组因宽度不足折叠时，也会保留这些组
 
 | 字段 | 必填 | 说明 |
 | --- | --- | --- |
-| `layout` | 否 | `'menu'`（缺省，竖排命令列表）或 `'panel'`（Word 风格面板） |
+| `layout` | 否 | `menu`（默认，竖排命令列表）、`panel`（Word 风格面板）或 `gallery`（预览图库） |
 | `title` | 否 | `layout: 'panel'` 时面板顶部的标题栏文案，推荐使用 `%nls.key%`；省略则不显示标题栏 |
-| `columns` | 否 | `layout: 'panel'` 时网格列数，取值 1–8，缺省 3 |
+| `columns` | 否 | 网格列数，取值 1–8，面板默认 3 列，图库默认 4 列 |
 | `items` | 否 | 面板内的命令项；与竖排菜单使用同一格式，可直接复用已有声明 |
-| `custom` | 否 | 与竖排菜单相同的 sandbox iframe 静态内容；可与 `items` 同时存在，显示在命令网格之后 |
+| `custom` | 否 | 沙箱 iframe 静态内容，可与 `items` 同时存在，显示在条目之后 |
+| `footer` | 否 | `panel` 的底部操作列表，条目格式与 `items` 相同 |
 
 `items` 复用 [下拉菜单组件](#下拉菜单组件) 中介绍的 item 格式，因此把竖排菜单切换成
 面板通常只需要在 `menu` 上加 `"layout": "panel"`，必要时再配 `title` 与 `columns`。
+
+### 图库和菜单条目
+
+在分组或下拉菜单上声明 `layout: "gallery"` 可以显示预览。每个条目的 `preview` 接受扩展
+相对路径或 `data:image/…` URI，省略时显示 `icon`。图库和菜单可用 `description` 补充说明，
+竖排菜单可用 `keybinding` 显示快捷键。条目可设置 `tooltip`、`disabled` 或 `pressed`，分别
+控制提示、可用状态和按下状态。`placeholder: true` 可声明暂不可用的条目。
+
+在菜单、面板或图库中，可使用 `{ "heading": true, "title": "常用操作" }` 添加小标题，或使用
+`{ "separator": true }` 添加分隔线。使用 `order` 指定这些条目与命令的相对顺序。
 
 ### 完整示例
 

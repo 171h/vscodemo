@@ -4,12 +4,13 @@
  *--------------------------------------------------------------------------------------------*/
 
 import './media/ribbonpart.css';
-import { $, addDisposableListener, append, clearNode, EventType, getWindow, isAncestor, trackFocus } from '../../../../base/browser/dom.js';
+import { $, addDisposableListener, append, clearNode, EventType, getWindow, isAncestor } from '../../../../base/browser/dom.js';
 import { asCSSUrl } from '../../../../base/browser/cssValue.js';
 import { IAction, SubmenuAction } from '../../../../base/common/actions.js';
 import { Codicon } from '../../../../base/common/codicons.js';
 import { mnemonicButtonLabel } from '../../../../base/common/labels.js';
 import { DisposableStore } from '../../../../base/common/lifecycle.js';
+import { FileAccess } from '../../../../base/common/network.js';
 import { language } from '../../../../base/common/platform.js';
 import * as resources from '../../../../base/common/resources.js';
 import { ThemeIcon } from '../../../../base/common/themables.js';
@@ -18,7 +19,7 @@ import { localize } from '../../../../nls.js';
 import { MenuId, IMenuService, MenuItemAction, MenuRegistry, SubmenuItemAction } from '../../../../platform/actions/common/actions.js';
 import { ICommandService } from '../../../../platform/commands/common/commands.js';
 import { ContextKeyExpr, ContextKeyExpression, IContextKeyService } from '../../../../platform/contextkey/common/contextkey.js';
-import { IContextMenuService, IContextViewService, IOpenContextView } from '../../../../platform/contextview/browser/contextView.js';
+import { IContextMenuService, IContextViewService } from '../../../../platform/contextview/browser/contextView.js';
 import { InstantiationType, registerSingleton } from '../../../../platform/instantiation/common/extensions.js';
 import { INotificationService } from '../../../../platform/notification/common/notification.js';
 import { IStorageService, StorageScope, StorageTarget } from '../../../../platform/storage/common/storage.js';
@@ -42,6 +43,7 @@ interface IBuiltinRibbonTab {
 }
 
 type RibbonTab = IRegisteredRibbonTab | IBuiltinRibbonTab;
+type OpenRibbonSubmenu = (menu: IRibbonMenuContribution, anchor: HTMLButtonElement, last: boolean, flyout?: boolean, hover?: boolean) => void;
 
 // 注：上游 build/lib/nls-analysis.ts 的 parseLocalizeKeyOrValue 会对源码里每个
 // localize(...) 的第一参数做 eval，因此第一参数必须是字面量。所以内置标题的
@@ -218,31 +220,14 @@ export class RibbonPart extends Part implements IRibbonService {
 	private tabList!: HTMLElement;
 	private tabButtons: HTMLButtonElement[] = [];
 	private content!: HTMLElement;
-	private collapseButton!: HTMLButtonElement;
+	private displayModeButton!: HTMLButtonElement;
+	private readonly overlayDisposables = this._register(new DisposableStore());
 	private activeTabId: string;
 	private hasPersistedActiveTab: boolean;
 	private collapsed: boolean;
-	private overlay: IOpenContextView | undefined;
-	/*
-	 * 当前已打开的下拉状态。所有下拉（折叠分组下拉 showFoldedGroupDropdown、
-	 * 扩展菜单 showContributionMenu、Word 风格面板 showPanelDropdown）都走
-	 * IContextViewService 同一单例，用 anchor 引用做 toggle 判定。
-	 * selectTab/render/renderActiveContent/refreshActiveContent/showOverlay
-	 * 重建 DOM 前会调 closeOpenMenu（→ hideContextView）并清空此状态，避免
-	 * "旧的收了、新的没弹"；折叠分组下拉的 onHide 还负责把借出的 .ribbon-items
-	 * 节点还回原分组。
-	 */
+	private overlay: HTMLElement | undefined;
 	private openMenuAnchor: HTMLElement | undefined;
-	/*
-	 * 当前打开的 ContextView 下拉种类标记。当前只有 'contextView'：
-	 * 折叠分组下拉 / 扩展菜单 / Word 风格面板下拉都走 IContextViewService
-	 * 单例，由 hideContextView() 一并收起。内置 SubmenuAction 子菜单走的是
-	 * IContextMenuService（renderActionGroup 中），由它自己的
-	 * onDidHideContextMenu 生命周期管理，不纳入统一 toggle 跟踪——用户点击
-	 * 其它下拉或 selectTab 触发 closeOpenMenu 时，SubmenuAction 子菜单会跟
-	 * 随 ContextView 单例的隐藏被 IContextMenuService 内部联动收起。
-	 */
-	private openMenuKind: 'contextView' | undefined;
+	private openMenuElement: HTMLElement | undefined;
 
 	constructor(
 		@IThemeService themeService: IThemeService,
@@ -275,22 +260,22 @@ export class RibbonPart extends Part implements IRibbonService {
 
 	override dispose(): void {
 		this.closeOpenMenu();
-		this.overlay?.close();
+		this.closeOverlay();
 		super.dispose();
 	}
 
 	protected override createContentArea(parent: HTMLElement): HTMLElement {
 		this.element = parent;
 		this.root = append(parent, $('.ribbon-root'));
-		this.tabList = append(this.root, $('.ribbon-tabs'));
+		const tabs = append(this.root, $('.ribbon-tabs'));
+		this.tabList = append(tabs, $('.ribbon-tabs-list'));
 		this.tabList.setAttribute('role', 'tablist');
 		this.tabList.setAttribute('aria-label', localize('ribbon.ariaLabel', "Ribbon"));
 		this.content = append(this.root, $('.ribbon-content'));
 		this.content.setAttribute('role', 'tabpanel');
+		this.content.id = 'workbench-ribbon-panel';
 
-		this.collapseButton = append(this.tabList, $('button.ribbon-collapse'));
-		this.collapseButton.type = 'button';
-		this._register(addDisposableListener(this.collapseButton, EventType.CLICK, () => this.setCollapsed(!this.collapsed)));
+		this.displayModeButton = this.renderDisplayModeButton(tabs, this._store, false);
 		this._register(addDisposableListener(this.tabList, EventType.KEY_DOWN, event => this.onTabKeyDown(event)));
 		this.render();
 		return this.root;
@@ -307,6 +292,7 @@ export class RibbonPart extends Part implements IRibbonService {
 			this.addContextKeys(ContextKeyExpr.deserialize(tab.when));
 			for (const group of tab.groups) {
 				this.addContextKeys(ContextKeyExpr.deserialize(group.when));
+				this.addContextKeys(group.dialogLauncher ? MenuRegistry.getCommand(group.dialogLauncher.command)?.precondition : undefined);
 				this.visitContributionItems(group.items, item => {
 					this.addContextKeys(ContextKeyExpr.deserialize(item.when));
 					this.addContextKeys(item.command ? MenuRegistry.getCommand(item.command)?.precondition : undefined);
@@ -318,8 +304,9 @@ export class RibbonPart extends Part implements IRibbonService {
 	private visitContributionItems(items: readonly IRibbonItemContribution[], visitor: (item: IRibbonItemContribution) => void): void {
 		for (const item of items) {
 			visitor(item);
-			if (item.menu?.items) {
-				this.visitContributionItems(item.menu.items, visitor);
+			if (item.menu) {
+				this.visitContributionItems(item.menu.items ?? [], visitor);
+				this.visitContributionItems(item.menu.footer ?? [], visitor);
 			}
 		}
 	}
@@ -353,8 +340,7 @@ export class RibbonPart extends Part implements IRibbonService {
 		this.closeOpenMenu();
 		this.tabDisposables.clear();
 		this.contentDisposables.clear();
-		this.overlay?.close();
-		this.overlay = undefined;
+		this.closeOverlay();
 		for (const button of this.tabButtons) {
 			button.remove();
 		}
@@ -368,18 +354,20 @@ export class RibbonPart extends Part implements IRibbonService {
 			button.className = 'ribbon-tab';
 			button.textContent = tab.title;
 			button.dataset.tabId = tab.id;
+			button.id = 'workbench-ribbon-tab-' + this.tabButtons.length;
+			button.setAttribute('aria-controls', this.content.id);
 			button.setAttribute('role', 'tab');
 			button.setAttribute('aria-selected', String(tab === active));
 			button.tabIndex = tab === active ? 0 : -1;
-			this.tabList.insertBefore(button, this.collapseButton);
+			this.tabList.appendChild(button);
 			this.tabButtons.push(button);
 			this.tabDisposables.add(addDisposableListener(button, EventType.CLICK, () => this.selectTab(tab)));
 			this.tabDisposables.add(addDisposableListener(button, EventType.DBLCLICK, () => this.setCollapsed(!this.collapsed)));
 		}
 
-		this.collapseButton.className = `ribbon-collapse codicon codicon-chevron-${this.collapsed ? 'down' : 'up'}`;
-		this.collapseButton.setAttribute('aria-label', this.collapsed ? localize('ribbon.expand', "Expand Ribbon") : localize('ribbon.collapse', "Collapse Ribbon"));
+		this.displayModeButton.hidden = !this.collapsed;
 		this.root.classList.toggle('collapsed', this.collapsed);
+		this.element?.classList.toggle('ribbon-collapsed', this.collapsed);
 		this.content.hidden = this.collapsed;
 		this.renderActiveContent(active);
 		this.findTabButton(focusedTabId)?.focus();
@@ -445,68 +433,162 @@ export class RibbonPart extends Part implements IRibbonService {
 		this._onDidChange.fire(undefined);
 	}
 
-	private showOverlay(tab: RibbonTab): void {
-		this.overlay?.close();
+	private showOverlay(tab: RibbonTab, focusContent = false): void {
+		this.closeOverlay();
 		this.closeOpenMenu();
-		let firstFocusableButton: HTMLButtonElement | undefined;
-		const open = this.contextViewService.showContextView({
-			getAnchor: () => this.root,
-			render: container => {
-				container.classList.add('ribbon-overlay');
-				container.style.width = `${this.dimension?.width ?? this.root.clientWidth}px`;
-				const store = new DisposableStore();
-				store.add(addDisposableListener(getWindow(this.root).document, EventType.MOUSE_DOWN, event => {
-					const eventTarget = event.target as Node | null;
-					if (!isAncestor(eventTarget, container) && !isAncestor(eventTarget, this.root)) {
-						this.contextViewService.hideContextView();
-					}
-				}, true));
-				firstFocusableButton = this.renderTabContent(tab, container, true, store);
-				return store;
-			},
-			focus: () => firstFocusableButton?.focus(),
-			onHide: () => { this.overlay = undefined; },
-		});
-		this.overlay = open;
+		const window = getWindow(this.root);
+		const container = this.overlay = append(this.layoutService.getContainer(window), $('.ribbon-overlay'));
+		container.setAttribute('role', 'tabpanel');
+		container.id = 'workbench-ribbon-overlay';
+		const button = this.findTabButton(tab.id);
+		button?.setAttribute('aria-controls', container.id);
+		const store = this.overlayDisposables;
+		store.add({ dispose: () => {
+			container.remove();
+			button?.setAttribute('aria-controls', this.content.id);
+		} });
+		store.add(addDisposableListener(window.document, EventType.MOUSE_DOWN, event => {
+			const target = event.target as Node;
+			if (!isAncestor(target, container) && !isAncestor(target, this.root)
+				&& (!this.openMenuElement || !isAncestor(target, this.openMenuElement))) {
+				this.closeOverlay();
+			}
+		}, true));
+		store.add(addDisposableListener(window.document, EventType.KEY_DOWN, event => {
+			if (event.key === 'Escape' && !event.defaultPrevented && !this.openMenuAnchor) {
+				event.preventDefault();
+				this.closeOverlay(true);
+			}
+		}));
+		this.positionOverlay();
+		this.renderTabContent(tab, container, true, store);
+		if (focusContent) {
+			container.focus();
+		}
 	}
 
-	private renderTabContent(tab: RibbonTab, container: HTMLElement, closeAfterRun: boolean, store: DisposableStore = this.contentDisposables): HTMLButtonElement | undefined {
+	private closeOverlay(restoreFocus = false): void {
+		if (!this.overlay) {
+			return;
+		}
+		this.closeOpenMenu();
+		this.overlay = undefined;
+		this.overlayDisposables.clear();
+		if (restoreFocus) {
+			this.focus();
+		}
+	}
+
+	private positionOverlay(): void {
+		if (this.overlay) {
+			const { left, bottom, width } = this.root.getBoundingClientRect();
+			this.overlay.style.left = left + 'px';
+			this.overlay.style.top = bottom + 'px';
+			this.overlay.style.width = width + 'px';
+		}
+	}
+
+	override layout(width: number, height: number, top: number, left: number): void {
+		super.layout(width, height, top, left);
+		this.positionOverlay();
+	}
+
+	private renderDisplayModeButton(parent: HTMLElement, store: DisposableStore, inPanel: boolean): HTMLButtonElement {
+		const button = append(parent, $<HTMLButtonElement>('button.ribbon-collapse.codicon.codicon-chevron-down', { type: 'button' }));
+		button.classList.add(inPanel ? 'is-panel' : 'is-collapsed-proxy');
+		button.title = isZhHansLocale ? '功能区显示方式' : localize('ribbon.displayMode', "Ribbon Display Options");
+		button.setAttribute('aria-label', button.title);
+		button.setAttribute('aria-haspopup', 'menu');
+		button.setAttribute('aria-expanded', 'false');
+		store.add(addDisposableListener(button, EventType.CLICK, () => this.showDisplayModeMenu(button)));
+		store.add(addDisposableListener(button, EventType.KEY_DOWN, event => {
+			if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+				event.preventDefault();
+				this.showDisplayModeMenu(button, event.key === 'ArrowUp');
+			}
+		}));
+		return button;
+	}
+
+	private showDisplayModeMenu(anchor: HTMLElement, last = false): void {
+		if (!this.beginMenu(anchor)) {
+			return;
+		}
+		let selected: HTMLElement | undefined;
+		this.showRibbonMenu(anchor, container => {
+			container.classList.add('ribbon-display-mode-menu');
+			container.setAttribute('role', 'menu');
+			const store = new DisposableStore();
+			for (const collapsed of [false, true]) {
+				const button = append(container, $<HTMLButtonElement>('button.ribbon-display-mode-item', { type: 'button', role: 'menuitemradio', tabindex: '-1' }));
+				button.setAttribute('aria-checked', String(this.collapsed === collapsed));
+				append(button, $('span.codicon.codicon-check', { 'aria-hidden': 'true' }));
+				append(button, $('span')).textContent = collapsed
+					? (isZhHansLocale ? '仅显示选项卡' : localize('ribbon.tabsOnly', "Show Tabs Only"))
+					: (isZhHansLocale ? '始终显示功能区' : localize('ribbon.fullRibbon', "Always Show Ribbon"));
+				if (collapsed === this.collapsed) {
+					selected = button;
+				}
+				store.add(addDisposableListener(button, EventType.CLICK, () => {
+					this.closeOpenMenu();
+					if (collapsed === this.collapsed && this.overlay) {
+						this.closeOverlay(true);
+					} else if (collapsed === this.collapsed) {
+						anchor.focus();
+					} else {
+						this.setCollapsed(collapsed);
+						const next = collapsed ? this.displayModeButton : this.content.querySelector<HTMLElement>('.ribbon-collapse');
+						next?.focus();
+					}
+				}));
+			}
+			return store;
+		}, container => (last ? this.menuButtons(container).at(-1) : selected)?.focus());
+	}
+
+	private renderTabContent(tab: RibbonTab, container: HTMLElement, closeAfterRun: boolean, store: DisposableStore = this.contentDisposables): void {
 		clearNode(container);
-		container.setAttribute('aria-label', tab.title);
+		const tabButton = this.findTabButton(tab.id);
+		if (tabButton) {
+			container.setAttribute('aria-labelledby', tabButton.id);
+		}
+		container.tabIndex = 0;
+		store.add(addDisposableListener(container, EventType.KEY_DOWN, event => {
+			if (event.key === 'ArrowUp' && event.target === container) {
+				event.preventDefault();
+				this.focus();
+			}
+		}));
 		const viewport = append(container, $('.ribbon-scroll-viewport'));
 		const groups = append(viewport, $('.ribbon-groups'));
 		const collapsibleGroups: HTMLElement[] = [];
+		this.renderDisplayModeButton(container, store, true);
 
 		if (isBuiltinTab(tab)) {
 			const menu = store.add(this.menuService.createMenu(tab.menuId, this.contextKeyService, { emitEventsForSubmenuChanges: true }));
 			store.add(menu.onDidChange(() => {
 				if (closeAfterRun) {
-					if (this.collapsed && this.activeTabId === tab.id) {
+					if (this.overlay && this.activeTabId === tab.id) {
 						this.showOverlay(tab);
 					}
 				} else if (!this.collapsed && this.activeTabId === tab.id) {
 					this.renderActiveContent(tab);
 				}
 			}));
-			let firstFocusableButton: HTMLButtonElement | undefined;
 			for (const [groupId, actions] of menu.getActions()) {
-				const candidate = this.renderActionGroup(groups, tab, groupId, actions, closeAfterRun, store, collapsibleGroups);
-				firstFocusableButton ??= candidate;
+				this.renderActionGroup(groups, tab, groupId, actions, closeAfterRun, store, collapsibleGroups);
 			}
 			this.installResponsiveOverflow(container, viewport, groups, collapsibleGroups, store);
-			return firstFocusableButton;
+			return;
 		}
 
-		let firstFocusableButton: HTMLButtonElement | undefined;
 		for (const group of tab.groups.filter(group => this.matches(group.when))) {
-			const candidate = this.renderContributionGroup(groups, tab, group, closeAfterRun, store, collapsibleGroups);
-			firstFocusableButton ??= candidate;
+			this.renderContributionGroup(groups, tab, group, closeAfterRun, store, collapsibleGroups);
 		}
 		this.installResponsiveOverflow(container, viewport, groups, collapsibleGroups, store);
-		return firstFocusableButton;
 	}
 
-	private renderActionGroup(parent: HTMLElement, tab: IBuiltinRibbonTab, groupId: string, actions: readonly IAction[], closeAfterRun: boolean, store: DisposableStore, collapsibleGroups: HTMLElement[]): HTMLButtonElement | undefined {
+	private renderActionGroup(parent: HTMLElement, tab: IBuiltinRibbonTab, groupId: string, actions: readonly IAction[], closeAfterRun: boolean, store: DisposableStore, collapsibleGroups: HTMLElement[]): void {
 		const title = builtinGroupTitle(tab, groupId, actions);
 		const group = append(parent, $('.ribbon-group'));
 		group.setAttribute('role', 'group');
@@ -515,7 +597,6 @@ export class RibbonPart extends Part implements IRibbonService {
 		collapsibleGroups.push(group);
 		const items = append(group, $('.ribbon-items.compact'));
 		this.renderGroupDropdown(group, tab, title, actions, store);
-		let firstFocusableButton: HTMLButtonElement | undefined;
 		for (const action of actions) {
 			const label = mnemonicButtonLabel(action.label, true);
 			const size: RibbonItemSize = actions.length === 1 ? 'full' : actions.length === 2 ? 'half' : 'third';
@@ -527,22 +608,33 @@ export class RibbonPart extends Part implements IRibbonService {
 			}
 			const { button, icon } = this.createButton(items, label, action.enabled, size, 'iconAndLabel', compactLayouts);
 			this.renderBuiltinActionIcon(icon, tab, action);
-			if (!button.disabled) {
-				firstFocusableButton ??= button;
+			if (typeof action.checked === 'boolean') {
+				button.setAttribute('aria-pressed', String(action.checked));
 			}
 			store.add(addDisposableListener(button, EventType.CLICK, () => {
 				if (action instanceof SubmenuAction) {
-					this.contextMenuService.showContextMenu({ getAnchor: () => button, getActions: () => [...action.actions] });
+					const anchor = this.openMenuElement?.contains(button) ? this.openMenuAnchor ?? button : button;
+					this.closeOpenMenu();
+					this.contextMenuService.showContextMenu({
+						getAnchor: () => anchor,
+						getActions: () => [...action.actions],
+						onHide: didCancel => {
+							if (!didCancel && closeAfterRun) {
+								this.closeOverlay(true);
+							}
+						},
+					});
 					return;
 				}
 				void Promise.resolve(action.run()).catch(error => this.notificationService.error(error));
 				if (closeAfterRun) {
-					this.contextViewService.hideContextView();
+					this.closeOverlay(true);
+				} else if (this.openMenuElement?.contains(button)) {
+					this.closeOpenMenu(true);
 				}
 			}));
 		}
 		append(group, $('div.ribbon-group-title')).textContent = title;
-		return firstFocusableButton;
 	}
 
 	private supportsIconOnlyLayout(commandId: string): boolean {
@@ -565,7 +657,7 @@ export class RibbonPart extends Part implements IRibbonService {
 				iconUri = isDark(this.themeService.getColorTheme().type) ? actionIcon.dark : actionIcon.light;
 			}
 			if (iconUri) {
-				container.style.backgroundImage = asCSSUrl(iconUri);
+				container.style.setProperty('--ribbon-icon-url', asCSSUrl(iconUri));
 				container.classList.add('ribbon-file-icon');
 				return;
 			}
@@ -574,25 +666,47 @@ export class RibbonPart extends Part implements IRibbonService {
 		container.classList.add(...ThemeIcon.asClassNameArray(builtinActionFallbackIcon(tab, action)));
 	}
 
-	private renderContributionGroup(parent: HTMLElement, tab: IRegisteredRibbonTab, contribution: IRibbonGroupContribution, closeAfterRun: boolean, store: DisposableStore, collapsibleGroups: HTMLElement[]): HTMLButtonElement | undefined {
+	private renderContributionGroup(parent: HTMLElement, tab: IRegisteredRibbonTab, contribution: IRibbonGroupContribution, closeAfterRun: boolean, store: DisposableStore, collapsibleGroups: HTMLElement[]): void {
 		const group = append(parent, $('.ribbon-group'));
 		group.setAttribute('role', 'group');
 		group.setAttribute('aria-label', contribution.title);
 		collapsibleGroups.push(group);
+		const visibleItems = contribution.items.filter(item => this.matches(item.when));
+		const gallery = contribution.layout === 'gallery';
+		if (gallery) {
+			group.classList.add('ribbon-group-gallery');
+		}
+		const launcher = contribution.dialogLauncher;
+		const renderLauncher = (parent: HTMLElement, store: DisposableStore) => {
+			if (!launcher) {
+				return;
+			}
+			const title = launcher.title ?? localize('ribbon.dialogLauncher', "Open {0} dialog", contribution.title);
+			const button = append(parent, $<HTMLButtonElement>('button.ribbon-group-dialog', { type: 'button', title, 'aria-label': title }));
+			button.classList.toggle('is-rotated', !launcher.icon);
+			this.renderContributionIcon(append(button, $('.ribbon-item-icon')), tab, launcher.icon ?? '$(link-external)');
+			button.disabled = !this.isContributionCommandEnabled(launcher.command);
+			store.add(addDisposableListener(button, EventType.CLICK, () => this.runContributionCommand(launcher, closeAfterRun || !!this.openMenuElement?.contains(button))));
+		};
+		this.renderContributionGroupDropdown(group, tab, contribution, visibleItems, renderLauncher, store);
+		if (gallery) {
+			this.renderGalleryStrip(group, tab, visibleItems, closeAfterRun, store);
+			append(group, $('.ribbon-group-title')).textContent = contribution.title;
+			renderLauncher(group, store);
+			return;
+		}
 		const items = append(group, $('.ribbon-items'));
-		this.renderContributionGroupDropdown(group, tab, contribution, store);
 		const responsiveMenus = new Map<string, { definition: IRibbonResponsiveMenuContribution; items: IRibbonItemContribution[] }>();
-		let firstFocusableButton: HTMLButtonElement | undefined;
-		for (const item of contribution.items.filter(item => this.matches(item.when))) {
-			const button = this.renderContributionItem(items, tab, item, closeAfterRun, store);
+		for (const item of visibleItems) {
+			if (item.heading || item.separator) {
+				continue;
+			}
+			this.renderContributionItem(items, tab, item, closeAfterRun, store);
 			if (item.responsiveMenu) {
 				(items.lastElementChild as HTMLElement).dataset.responsiveMenuSource = item.responsiveMenu.id;
 				const menu = responsiveMenus.get(item.responsiveMenu.id) ?? { definition: item.responsiveMenu, items: [] };
 				menu.items.push(item);
 				responsiveMenus.set(item.responsiveMenu.id, menu);
-			}
-			if (!button.disabled) {
-				firstFocusableButton ??= button;
 			}
 		}
 		for (const [id, menu] of responsiveMenus) {
@@ -608,53 +722,56 @@ export class RibbonPart extends Part implements IRibbonService {
 			element.hidden = true;
 		}
 		append(group, $('div.ribbon-group-title')).textContent = contribution.title;
-		return firstFocusableButton;
+		renderLauncher(group, store);
 	}
 
-	private renderContributionGroupDropdown(group: HTMLElement, tab: IRegisteredRibbonTab, contribution: IRibbonGroupContribution, store: DisposableStore): void {
+	private renderContributionGroupDropdown(group: HTMLElement, tab: IRegisteredRibbonTab, contribution: IRibbonGroupContribution, visibleItems: readonly IRibbonItemContribution[], renderLauncher: (parent: HTMLElement, store: DisposableStore) => void, store: DisposableStore): void {
 		const button = append(group, $<HTMLButtonElement>('button.ribbon-group-dropdown'));
 		button.type = 'button';
 		button.setAttribute('aria-label', localize('ribbon.openGroup', "Open {0} menu", contribution.title));
 		button.dataset.menuId = `group:${contribution.id}`;
-		const representativeItem = contribution.items.find(item => this.matches(item.when)) ?? contribution.items[0];
-		this.renderContributionIcon(append(button, $('.ribbon-group-dropdown-icon')), tab, representativeItem);
+		const candidates = visibleItems.filter(item => !item.heading && !item.separator);
+		const representativeItem = candidates.find(item => !item.disabled && !item.placeholder && (!item.command || this.isContributionCommandEnabled(item.command))) ?? candidates[0];
+		this.renderContributionIcon(append(button, $('.ribbon-group-dropdown-icon')), tab, representativeItem?.icon);
 		append(button, $('span.ribbon-group-dropdown-label')).textContent = contribution.title;
 		append(button, $('.ribbon-group-dropdown-chevron.codicon.codicon-chevron-down'));
-		store.add(addDisposableListener(button, EventType.CLICK, () => {
-			/*
-			 * 折叠分组下拉直接复用该分组在 ribbon 主区域里已经渲染好的
-			 * .ribbon-items 节点（folded 时仅 display:none，DOM 完整保留），
-			 * 把它借到弹层里展示，关闭时还回原位。这样按钮形态、事件、命
-			 * 令执行、when/enablement、responsive 缩放状态都完全一致，弹出
-			 * 的就是"该分组未折叠时的原样内容"。
-			 */
-			this.showFoldedGroupDropdown(button, group, contribution.title);
-		}));
+		this.bindMenuTrigger(button, contribution.title, store, last => {
+			if (contribution.layout === 'gallery') {
+				if (this.beginMenu(button)) {
+					this.showRibbonMenu(button, container => {
+						container.classList.add('ribbon-folded-dropdown');
+						container.setAttribute('role', 'dialog');
+						container.setAttribute('aria-label', contribution.title);
+						const popupStore = new DisposableStore();
+						this.renderPopupItems(container, tab, visibleItems, 'gallery', popupStore);
+						renderLauncher(container, popupStore);
+						return popupStore;
+					}, container => this.focusMenu(container, last));
+				}
+			} else {
+				this.showFoldedGroupDropdown(button, group, contribution.title, last, renderLauncher);
+			}
+		}, true);
 	}
 
 	private renderGroupDropdown(group: HTMLElement, tab: IBuiltinRibbonTab, title: string, actions: readonly IAction[], store: DisposableStore): void {
 		const button = append(group, $<HTMLButtonElement>('button.ribbon-group-dropdown'));
 		button.type = 'button';
 		button.setAttribute('aria-label', localize('ribbon.openGroup', "Open {0} menu", title));
-		this.renderBuiltinActionIcon(append(button, $('.ribbon-group-dropdown-icon')), tab, actions[0]);
+		this.renderBuiltinActionIcon(append(button, $('.ribbon-group-dropdown-icon')), tab, actions.find(action => action.enabled) ?? actions[0]);
 		append(button, $('span.ribbon-group-dropdown-label')).textContent = title;
 		append(button, $('.ribbon-group-dropdown-chevron.codicon.codicon-chevron-down'));
-		store.add(addDisposableListener(button, EventType.CLICK, () => {
-			/*
-			 * 内置 tab 折叠下拉与扩展 tab 统一：复用 .ribbon-items 原样 DOM，
-			 * 不再走 IContextMenuService 的原生右键菜单。toggle/切换语义由
-			 * showFoldedGroupDropdown 内部基于 openMenuAnchor 处理。
-			 */
-			this.showFoldedGroupDropdown(button, group, title);
-		}));
+		this.bindMenuTrigger(button, title, store, last => this.showFoldedGroupDropdown(button, group, title, last), true);
 	}
 
 	private installResponsiveOverflow(container: HTMLElement, viewport: HTMLElement, groups: HTMLElement, collapsibleGroups: readonly HTMLElement[], store: DisposableStore): void {
 		const left = append(container, $<HTMLButtonElement>('button.ribbon-scroll-button.left.codicon.codicon-chevron-left'));
 		const right = append(container, $<HTMLButtonElement>('button.ribbon-scroll-button.right.codicon.codicon-chevron-right'));
 		left.type = right.type = 'button';
-		left.setAttribute('aria-label', localize('ribbon.scrollLeft', "Scroll Ribbon left"));
-		right.setAttribute('aria-label', localize('ribbon.scrollRight', "Scroll Ribbon right"));
+		left.title = localize('ribbon.scrollLeft', "Scroll Ribbon left");
+		left.setAttribute('aria-label', left.title);
+		right.title = localize('ribbon.scrollRight', "Scroll Ribbon right");
+		right.setAttribute('aria-label', right.title);
 		left.hidden = right.hidden = true;
 
 		const updateScrollButtons = () => {
@@ -662,16 +779,45 @@ export class RibbonPart extends Part implements IRibbonService {
 			left.hidden = maximum === 0 || viewport.scrollLeft <= 1;
 			right.hidden = maximum === 0 || viewport.scrollLeft >= maximum - 1;
 		};
-		const responsiveButtons = Array.from(groups.querySelectorAll<HTMLButtonElement>('.ribbon-item[data-responsive-layouts]'));
+		const responsiveBatches: { buttons: HTMLElement[]; layouts: Required<IRibbonResponsiveLayoutContribution>[]; step: number }[] = [];
 		const responsiveMenus = Array.from(groups.querySelectorAll<HTMLElement>('.ribbon-responsive-menu'));
 		const responsiveMenuSources = Array.from(groups.querySelectorAll<HTMLElement>('[data-responsive-menu-source]'));
+		for (const group of collapsibleGroups) {
+			const batches = new Map<string, typeof responsiveBatches[number]>();
+			for (const button of group.querySelectorAll<HTMLElement>('[data-responsive-layouts]')) {
+				const steps = JSON.parse(button.dataset.responsiveLayouts!) as IRibbonResponsiveLayoutContribution[];
+				const initial = { size: button.dataset.ribbonSize as RibbonItemSize, style: button.dataset.ribbonStyle as RibbonItemStyle };
+				let previous = initial;
+				const layouts = steps.map(layout => previous = {
+					size: layout.size ?? previous.size,
+					style: layout.style ?? previous.style,
+				});
+				const key = JSON.stringify([initial, ...layouts]);
+				let batch = batches.get(key);
+				if (!batch) {
+					batch = { buttons: [], layouts, step: -1 };
+					batches.set(key, batch);
+				}
+				batch.buttons.push(button);
+			}
+			responsiveBatches.push(...batches.values());
+		}
+		let previousWidth: number | undefined;
 		const fit = () => {
+			const width = viewport.clientWidth;
+			if (previousWidth !== undefined && previousWidth !== width && this.openMenuAnchor && groups.contains(this.openMenuAnchor)) {
+				this.closeOpenMenu();
+			}
+			previousWidth = width;
 			for (const group of collapsibleGroups) {
 				group.classList.remove('folded');
 			}
-			for (const button of responsiveButtons) {
-				this.applyButtonLayout(button, button.dataset.ribbonSize as RibbonItemSize, button.dataset.ribbonStyle as RibbonItemStyle);
-				button.dataset.responsiveIndex = '-1';
+			for (const batch of responsiveBatches) {
+				batch.step = -1;
+				for (const button of batch.buttons) {
+					this.applyButtonLayout(button, button.dataset.ribbonSize as RibbonItemSize, button.dataset.ribbonStyle as RibbonItemStyle);
+					button.dataset.responsiveIndex = '-1';
+				}
 			}
 			for (const source of responsiveMenuSources) {
 				source.hidden = false;
@@ -682,145 +828,176 @@ export class RibbonPart extends Part implements IRibbonService {
 			viewport.scrollLeft = 0;
 
 			let changed = true;
-			while (groups.scrollWidth > viewport.clientWidth && changed) {
+			while (groups.scrollWidth > width && changed) {
 				changed = false;
-				for (const button of responsiveButtons) {
-					const layouts = JSON.parse(button.dataset.responsiveLayouts ?? '[]') as IRibbonResponsiveLayoutContribution[];
-					const next = Number(button.dataset.responsiveIndex ?? '-1') + 1;
-					const layout = layouts[next];
+				for (const batch of responsiveBatches) {
+					const layout = batch.layouts[batch.step + 1];
 					if (!layout) {
 						continue;
 					}
-					this.applyButtonLayout(button, layout.size, layout.style);
-					button.dataset.responsiveIndex = String(next);
+					batch.step++;
+					for (const button of batch.buttons) {
+						this.applyButtonLayout(button, layout.size, layout.style);
+						button.dataset.responsiveIndex = String(batch.step);
+					}
 					changed = true;
-					if (groups.scrollWidth <= viewport.clientWidth) {
+					if (groups.scrollWidth <= width) {
 						break;
 					}
 				}
 			}
 
 			for (const menu of responsiveMenus) {
-				if (groups.scrollWidth <= viewport.clientWidth) {
+				if (groups.scrollWidth <= width) {
 					break;
 				}
 				for (const source of responsiveMenuSources) {
-					if (source.dataset.responsiveMenuSource === menu.dataset.responsiveMenuId) {
+					if (source.parentElement === menu.parentElement && source.dataset.responsiveMenuSource === menu.dataset.responsiveMenuId) {
 						source.hidden = true;
 					}
 				}
 				menu.hidden = false;
 			}
 
-			for (let index = collapsibleGroups.length - 1; groups.scrollWidth > viewport.clientWidth && index >= 0; index--) {
-				collapsibleGroups[index].classList.add('folded');
+			for (let index = collapsibleGroups.length - 1; groups.scrollWidth > width && index >= 0; index--) {
+				const group = collapsibleGroups[index];
+				const items = Array.from(group.querySelectorAll<HTMLElement>(':scope > .ribbon-items > :not([hidden])'));
+				if (items.length !== 1 || !items[0].matches('.ribbon-dropdown-item:not(.ribbon-responsive-menu), [aria-haspopup]:not(.ribbon-responsive-menu)')) {
+					group.classList.add('folded');
+				}
 			}
 			updateScrollButtons();
 		};
 		const scroll = (direction: -1 | 1) => {
-			viewport.scrollLeft += direction * Math.max(80, Math.floor(viewport.clientWidth * 0.8));
+			viewport.scrollLeft += direction * Math.max(120, Math.floor(viewport.clientWidth * 0.7));
 			updateScrollButtons();
 		};
 
 		store.add(addDisposableListener(left, EventType.CLICK, () => scroll(-1)));
 		store.add(addDisposableListener(right, EventType.CLICK, () => scroll(1)));
 		store.add(addDisposableListener(viewport, EventType.SCROLL, updateScrollButtons));
+		const refit = () => {
+			if (previousWidth !== viewport.clientWidth) {
+				fit();
+			}
+		};
 		store.add(addDisposableListener(getWindow(container), EventType.RESIZE, fit));
 		const ResizeObserverCtor = getWindow(container).ResizeObserver;
 		if (ResizeObserverCtor) {
-			const observer = new ResizeObserverCtor(fit);
+			const observer = new ResizeObserverCtor(refit);
 			observer.observe(container);
 			store.add({ dispose: () => observer.disconnect() });
 		}
 		fit();
 	}
 
-	private renderContributionItem(parent: HTMLElement, tab: IRegisteredRibbonTab, item: IRibbonItemContribution, closeAfterRun: boolean, store: DisposableStore, openNestedMenu?: (menu: IRibbonMenuContribution) => void): HTMLButtonElement {
+	private renderContributionItem(
+		parent: HTMLElement,
+		tab: IRegisteredRibbonTab,
+		item: IRibbonItemContribution,
+		closeAfterRun: boolean,
+		store: DisposableStore,
+		openNestedMenu?: OpenRibbonSubmenu,
+		location: 'ribbon' | 'panel' | 'menu' = 'ribbon',
+	): HTMLButtonElement {
 		const type = item.type ?? 'button';
-		const enabled = this.isContributionCommandEnabled(item.command);
-		const openMenu = (anchor: HTMLElement) => {
-			if (!item.menu) {
-				return;
-			}
-			if (openNestedMenu) {
-				openNestedMenu(item.menu);
-			} else {
-				this.showContributionMenu(anchor, tab, item.menu);
+		const title = item.title ?? '';
+		const available = !item.disabled && !item.placeholder;
+		const enabled = available && this.isContributionCommandEnabled(item.command);
+		const tooltip = item.tooltip ?? (item.placeholder ? localize('ribbon.placeholder', "Feature not implemented: {0}", title) : title);
+		const size = location === 'ribbon' ? item.size ?? 'full' : 'full';
+		const style = item.style ?? 'iconAndLabel';
+		const openMenu = (anchor: HTMLButtonElement, last: boolean) => {
+			if (item.menu) {
+				if (openNestedMenu) {
+					openNestedMenu(item.menu, anchor, last, item.submenuMode === 'flyout');
+				} else {
+					this.showContributionMenu(anchor, tab, item.menu, last);
+				}
 			}
 		};
-
+		const locationClass = location === 'panel' ? 'ribbon-panel-cell' : location === 'menu' ? 'ribbon-menu-item' : '';
 		if (type === 'button') {
-			const { button, icon } = this.createButton(parent, item.title, enabled, item.size, item.style, item.responsive);
-			this.renderContributionIcon(icon, tab, item);
+			const { button, icon } = this.createButton(parent, title, enabled, size, style, location === 'ribbon' ? item.responsive : undefined);
+			if (locationClass) {
+				button.classList.add(locationClass);
+			}
+			this.renderContributionIcon(icon, tab, item.icon);
 			store.add(addDisposableListener(button, EventType.CLICK, () => this.runContributionCommand(item, closeAfterRun)));
+			button.title = tooltip;
+			button.classList.toggle('is-placeholder', !!item.placeholder);
+			if (item.pressed !== undefined) {
+				button.setAttribute('aria-pressed', String(item.pressed));
+			}
 			return button;
 		}
 
 		if (type === 'splitButton') {
-			const split = append(parent, $('.ribbon-dropdown-item.ribbon-item-full'));
+			const split = append(parent, $('.ribbon-dropdown-item'));
+			if (locationClass) {
+				split.classList.add(locationClass);
+			}
+			this.setResponsiveLayout(split, size, style, location === 'ribbon' ? item.responsive : undefined);
 			split.setAttribute('role', 'group');
-			split.setAttribute('aria-label', item.title);
-			const primary = append(split, $<HTMLButtonElement>('button.ribbon-dropdown-primary'));
-			primary.type = 'button';
+			split.setAttribute('aria-label', title);
+			const primary = append(split, $<HTMLButtonElement>('button.ribbon-dropdown-primary', { type: 'button' }));
 			primary.disabled = !enabled;
-			primary.setAttribute('aria-label', localize('ribbon.runCommand', "Run {0}", item.title));
-			this.renderContributionIcon(append(primary, $('.ribbon-item-icon')), tab, item);
-			const trigger = this.createDropdownTrigger(split, item.title, store);
-			trigger.dataset.menuId = `item:${item.title}`;
+			primary.title = tooltip;
+			primary.setAttribute('aria-label', localize('ribbon.runCommand', "Run {0}", title));
+			this.renderContributionIcon(append(primary, $('.ribbon-item-icon')), tab, item.icon);
+			append(primary, $('span.ribbon-item-label.ribbon-split-primary-label')).textContent = title;
+			const trigger = append(split, $<HTMLButtonElement>('button.ribbon-dropdown-trigger', { type: 'button' }));
+			this.renderDropdownLabel(trigger, title, location);
+			this.bindMenuTrigger(trigger, title, store, last => openMenu(trigger, last), item.menu?.layout === 'panel' || item.menu?.layout === 'gallery', location === 'menu');
+			trigger.dataset.menuId = 'item:' + title;
+			trigger.disabled = !available;
+			this.bindFlyoutHover(trigger, item, store, openNestedMenu);
 			store.add(addDisposableListener(primary, EventType.CLICK, () => this.runContributionCommand(item, closeAfterRun)));
-			store.add(addDisposableListener(trigger, EventType.CLICK, () => openMenu(trigger)));
 			return enabled ? primary : trigger;
 		}
 
-		const button = append(parent, $<HTMLButtonElement>('button.ribbon-dropdown-item.ribbon-item-full.ribbon-dropdown-single'));
-		button.type = 'button';
-		button.setAttribute('aria-label', localize('ribbon.openItemMenu', "Open {0} menu", item.title));
-		button.setAttribute('aria-haspopup', 'dialog');
-		button.dataset.menuId = `item:${item.title}`;
-		this.renderContributionIcon(append(button, $('.ribbon-item-icon')), tab, item);
-		const footer = append(button, $('.ribbon-dropdown-footer'));
-		append(footer, $('span.ribbon-item-label')).textContent = item.title;
-		append(footer, $('.codicon.codicon-chevron-down'));
-		this.watchRibbonLabelLines(footer, store);
-		store.add(addDisposableListener(button, EventType.CLICK, () => openMenu(button)));
+		const button = append(parent, $<HTMLButtonElement>('button.ribbon-item.ribbon-dropdown-item.ribbon-dropdown-single', { type: 'button' }));
+		if (locationClass) {
+			button.classList.add(locationClass);
+		}
+		this.setResponsiveLayout(button, size, style, location === 'ribbon' ? item.responsive : undefined);
+		button.dataset.menuId = 'item:' + title;
+		button.disabled = !available;
+		this.renderContributionIcon(append(button, $('.ribbon-item-icon')), tab, item.icon);
+		this.renderDropdownLabel(append(button, $('.ribbon-dropdown-footer')), title, location);
+		this.bindMenuTrigger(button, title, store, last => openMenu(button, last), item.menu?.layout === 'panel' || item.menu?.layout === 'gallery', location === 'menu');
+		button.title = tooltip;
+		this.bindFlyoutHover(button, item, store, openNestedMenu);
 		return button;
 	}
 
-	private createDropdownTrigger(parent: HTMLElement, title: string, store: DisposableStore): HTMLButtonElement {
-		const trigger = append(parent, $<HTMLButtonElement>('button.ribbon-dropdown-trigger'));
-		trigger.type = 'button';
-		trigger.setAttribute('aria-label', localize('ribbon.openItemMenu', "Open {0} menu", title));
-		trigger.setAttribute('aria-haspopup', 'dialog');
-		append(trigger, $('span.ribbon-item-label')).textContent = title;
-		append(trigger, $('.codicon.codicon-chevron-down'));
-		this.watchRibbonLabelLines(trigger, store);
-		return trigger;
+	private renderDropdownLabel(parent: HTMLElement, title: string, location: 'ribbon' | 'panel' | 'menu'): void {
+		append(parent, $('span.ribbon-item-label')).textContent = title;
+		const chevron = location === 'menu' ? 'right' : 'down';
+		append(parent, $('span.codicon.ribbon-chevron.codicon-chevron-' + chevron, { 'aria-hidden': 'true' }));
 	}
 
-	/*
-	 * Toggles `ribbon-label-single` / `ribbon-label-double` on a dropdown trigger
-	 * or footer based on whether its label wraps to a second line at the current
-	 * layout. Recomputes on resize via ResizeObserver so the chevron keeps its
-	 * horizontal alignment as the group width changes.
-	 */
-	private watchRibbonLabelLines(container: HTMLElement, store: DisposableStore): void {
-		const label = container.querySelector<HTMLElement>('.ribbon-item-label');
-		if (!label) {
-			return;
-		}
-		const apply = () => {
-			const isDoubleLine = label.offsetHeight > 15;
-			container.classList.toggle('ribbon-label-single', !isDoubleLine);
-			container.classList.toggle('ribbon-label-double', isDoubleLine);
-		};
-		apply();
-		store.add(addDisposableListener(getWindow(container), EventType.RESIZE, apply));
-		const ResizeObserverCtor = getWindow(container).ResizeObserver;
-		if (ResizeObserverCtor) {
-			const observer = new ResizeObserverCtor(apply);
-			observer.observe(label);
-			store.add({ dispose: () => observer.disconnect() });
-		}
+	private bindMenuTrigger(button: HTMLButtonElement, title: string, store: DisposableStore, open: (last: boolean) => void, dialog: boolean, nested = false): void {
+		button.title = title;
+		button.setAttribute('aria-label', dialog ? localize('ribbon.openPanel', "Open {0} panel", title) : localize('ribbon.openItemMenu', "Open {0} menu", title));
+		button.setAttribute('aria-haspopup', dialog ? 'dialog' : 'menu');
+		button.setAttribute('aria-expanded', 'false');
+		store.add(addDisposableListener(button, EventType.CLICK, () => open(false)));
+		store.add(addDisposableListener(button, EventType.KEY_DOWN, event => {
+			if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) {
+				return;
+			}
+			if (nested ? event.key === 'ArrowRight' : event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+				event.preventDefault();
+				event.stopPropagation();
+				const last = event.key === 'ArrowUp';
+				if (this.openMenuAnchor === button && this.openMenuElement) {
+					this.focusMenu(this.openMenuElement, last);
+				} else {
+					open(last);
+				}
+			}
+		}));
 	}
 
 	private isContributionCommandEnabled(commandId: string | undefined): boolean {
@@ -831,338 +1008,492 @@ export class RibbonPart extends Part implements IRibbonService {
 		return !command?.precondition || this.contextKeyService.contextMatchesRules(command.precondition);
 	}
 
-	private runContributionCommand(item: IRibbonItemContribution, closeAfterRun: boolean): void {
+	private runContributionCommand(item: Pick<IRibbonItemContribution, 'command' | 'arguments'>, closeAfterRun: boolean): void {
 		if (!item.command) {
 			return;
 		}
 		void this.commandService.executeCommand(item.command, ...(item.arguments ?? [])).catch(error => this.notificationService.error(error));
 		if (closeAfterRun) {
-			this.contextViewService.hideContextView();
+			if (this.overlay) {
+				this.closeOverlay(true);
+			} else {
+				this.closeOpenMenu(true);
+			}
 		}
 	}
 
-	private renderContributionIcon(icon: HTMLElement, tab: IRegisteredRibbonTab, item: IRibbonItemContribution): void {
-		const iconValue = typeof item.icon === 'string' ? item.icon : isDark(this.themeService.getColorTheme().type) ? item.icon.dark : item.icon.light;
+	private renderContributionIcon(icon: HTMLElement, tab: IRegisteredRibbonTab, source: IRibbonItemContribution['icon']): void {
+		const iconValue = (typeof source === 'string' ? source : isDark(this.themeService.getColorTheme().type) ? source?.dark : source?.light) ?? '$(symbol-misc)';
 		const themeIcon = ThemeIcon.fromString(iconValue);
 		if (themeIcon) {
 			icon.classList.add(...ThemeIcon.asClassNameArray(themeIcon));
 		} else {
-			icon.style.backgroundImage = asCSSUrl(resources.joinPath(tab.extensionLocation, iconValue));
+			icon.style.setProperty('--ribbon-icon-url', asCSSUrl(resources.joinPath(tab.extensionLocation, iconValue)));
 			icon.classList.add('ribbon-file-icon');
 		}
 	}
 
-	private showContributionMenu(anchor: HTMLElement, tab: IRegisteredRibbonTab, menu: IRibbonMenuContribution | undefined): void {
-		if (!menu) {
+	private showContributionMenu(anchor: HTMLElement, tab: IRegisteredRibbonTab, menu: IRibbonMenuContribution, last: boolean): void {
+		// Items in a folded group return to their hidden group when its popover closes.
+		const groupTrigger = this.openMenuElement?.classList.contains('ribbon-folded-dropdown') && this.openMenuElement.contains(anchor)
+			? this.openMenuAnchor
+			: undefined;
+		anchor = groupTrigger ?? anchor;
+		if (!this.beginMenu(anchor, !!groupTrigger)) {
 			return;
 		}
-		/*
-		 * 切换语义：如果点击的 anchor 就是当前已打开的扩展菜单的 anchor，先收起再
-		 * 返回（toggle）；否则先把旧 view 关掉再 show，确保切换时新菜单一定会弹
-		 * 出来，避免上游 ContextView 在 anchor 被销毁时静默吞掉新的 show 调用。
-		 */
-		if (this.openMenuKind === 'contextView' && this.openMenuAnchor === anchor) {
-			this.closeOpenMenu();
-			return;
-		}
-		this.closeOpenMenu();
-		this.openMenuAnchor = anchor;
-		this.openMenuKind = 'contextView';
-		if (menu.layout === 'panel') {
-			/*
-			 * 面板布局：复用 IRibbonService.showPanelDropdown 公共入口，把声明
-			 * 式 items / custom 转成结构化描述符；渲染时通过 renderItem 回调
-			 * 复用 renderContributionItem（继承图标解析、命令执行、when 过滤）。
-			 * panelStore 跟随面板生命周期，面板关闭时一并释放。renderItem 回调
-			 * 的 item 形参在描述符层面泛化为 IRibbonPanelItem，但声明式场景下
-			 * 实际传入的恒为 IRibbonItemContribution，故用 as 断言还原类型。
-			 */
-			const panelStore = new DisposableStore();
-			const descriptor: IRibbonPanelDescriptor = {
-				title: menu.title,
-				columns: menu.columns,
-				sections: menu.items?.length ? [{ items: menu.items.filter(item => this.matches(item.when)) }] : [],
-				custom: menu.custom,
-				renderItem: (parent, item) => this.renderContributionItem(parent, tab, item as IRibbonItemContribution, true, panelStore),
-			};
-			this.showPanelDropdown(anchor, descriptor, panelStore);
-			return;
-		}
-		let firstFocusableElement: HTMLElement | undefined;
-		const menuStack: IRibbonMenuContribution[] = [menu];
-		this.contextViewService.showContextView({
-			getAnchor: () => anchor,
-			render: container => {
-				container.classList.add('ribbon-item-menu');
-				const menuStore = new DisposableStore();
-				const contentStore = menuStore.add(new DisposableStore());
-				const renderCurrentMenu = (focus: boolean) => {
-					contentStore.clear();
-					clearNode(container);
-					firstFocusableElement = undefined;
 
-					if (menuStack.length > 1) {
-						const backButton = append(container, $<HTMLButtonElement>('button.ribbon-menu-back'));
-						backButton.type = 'button';
-						backButton.setAttribute('aria-label', localize('ribbon.menuBack', "Back to previous Ribbon menu"));
-						append(backButton, $('.codicon.codicon-arrow-left'));
-						append(backButton, $('span')).textContent = localize('ribbon.menuBackLabel', "Back");
-						contentStore.add(addDisposableListener(backButton, EventType.CLICK, () => {
-							menuStack.pop();
-							renderCurrentMenu(true);
-						}));
-						firstFocusableElement = backButton;
+		this.showRibbonMenu(anchor, container => {
+			const store = new DisposableStore();
+			const renderPage = (element: HTMLElement, initial: IRibbonMenuContribution, pageStore: DisposableStore) => {
+				const contentStore = pageStore.add(new DisposableStore());
+				const stack = [{ menu: initial, sourceIndex: 0 }];
+				let flyout: { source: HTMLElement; element: HTMLElement; store: DisposableStore } | undefined;
+				const closeFlyout = (restoreFocus: boolean) => {
+					if (!flyout) {
+						return;
 					}
-
-					const currentMenu = menuStack[menuStack.length - 1];
-					if (currentMenu.items?.length) {
-						const items = append(container, $('.ribbon-menu-items'));
-						for (const item of currentMenu.items.filter(candidate => this.matches(candidate.when))) {
-							const button = this.renderContributionItem(items, tab, item, true, contentStore, nestedMenu => {
-								menuStack.push(nestedMenu);
-								renderCurrentMenu(true);
-							});
-							if (!button.disabled) {
-								firstFocusableElement ??= button;
-							}
+					const { source, store } = flyout;
+					flyout = undefined;
+					if (restoreFocus) {
+						source.focus();
+					}
+					store.dispose();
+				};
+				const openNested: OpenRibbonSubmenu = (nestedMenu, source, last, asFlyout, hover) => {
+					if (flyout?.source === source && asFlyout) {
+						if (!hover) {
+							this.focusMenu(flyout.element, last);
 						}
+						return;
 					}
-					if (currentMenu.custom) {
-						firstFocusableElement ??= this.renderCustomMenuContent(container, currentMenu.custom);
+					closeFlyout(false);
+					if (!asFlyout) {
+						stack.push({ menu: nestedMenu, sourceIndex: this.menuButtons(element).indexOf(source) });
+						renderCurrent();
+						this.contextViewService.layout?.();
+						this.focusMenu(element, last);
+						return;
 					}
-					if (focus) {
-						firstFocusableElement?.focus();
+					const popup = append(element, $('.ribbon-menu-flyout', { tabindex: '-1' }));
+					const popupStore = contentStore.add(new DisposableStore());
+					flyout = { source, element: popup, store: popupStore };
+					source.setAttribute('aria-expanded', 'true');
+					popupStore.add({ dispose: () => {
+						popup.remove();
+						source.setAttribute('aria-expanded', 'false');
+					} });
+					renderPage(popup, nestedMenu, popupStore);
+					const position = () => {
+						const rect = source.getBoundingClientRect();
+						const window = getWindow(element);
+						const left = rect.right + popup.offsetWidth <= window.innerWidth - 8
+							? rect.right
+							: Math.max(8, rect.left - popup.offsetWidth);
+						popup.style.left = left + 'px';
+						popup.style.top = Math.max(8, Math.min(rect.top, window.innerHeight - popup.offsetHeight - 8)) + 'px';
+					};
+					position();
+					popupStore.add(addDisposableListener(getWindow(element), EventType.RESIZE, position));
+					popupStore.add(addDisposableListener(element, EventType.SCROLL, position));
+					if (!hover) {
+						this.focusMenu(popup, last);
 					}
 				};
-				renderCurrentMenu(false);
-				return menuStore;
-			},
-			focus: () => firstFocusableElement?.focus(),
-			onHide: () => {
-				if (this.openMenuAnchor === anchor) {
-					this.openMenuAnchor = undefined;
-					this.openMenuKind = undefined;
+				const goBack = () => {
+					if (stack.length === 1) {
+						return false;
+					}
+					const { sourceIndex } = stack.pop()!;
+					renderCurrent();
+					this.contextViewService.layout?.();
+					this.menuButtons(element)[sourceIndex]?.focus();
+					return true;
+				};
+				const renderCurrent = () => {
+					closeFlyout(false);
+					contentStore.clear();
+					clearNode(element);
+					const { menu: current } = stack[stack.length - 1];
+					const panel = current.layout === 'panel';
+					const gallery = current.layout === 'gallery';
+					element.classList.toggle('ribbon-panel-dropdown', panel);
+					element.classList.toggle('ribbon-item-menu', !panel);
+					element.classList.toggle('ribbon-item-gallery', gallery);
+					element.setAttribute('role', panel || gallery ? 'dialog' : 'menu');
+					element.setAttribute('aria-label', current.title ?? anchor.getAttribute('aria-label') ?? '');
+					if (stack.length > 1) {
+						const back = append(element, $('button.ribbon-menu-back', { type: 'button' }));
+						append(back, $('.codicon.codicon-arrow-left', { 'aria-hidden': 'true' }));
+						append(back, $('span')).textContent = localize('ribbon.menuBackLabel', "Back");
+						contentStore.add(addDisposableListener(back, EventType.CLICK, goBack));
+					}
+					if (panel && current.title) {
+						this.renderPanelHeader(element, current.title, contentStore);
+					}
+					const body = panel ? append(element, $('.ribbon-panel-body')) : element;
+					if (current.items?.length) {
+						this.renderPopupItems(body, tab, current.items, panel ? 'panel' : gallery ? 'gallery' : 'menu', contentStore, openNested, current.columns);
+					}
+					if (current.custom) {
+						this.renderCustomMenuContent(body, current.custom);
+					}
+					if (panel && current.footer?.length) {
+						const footer = append(element, $('.ribbon-panel-footer'));
+						this.renderPopupItems(footer, tab, current.footer, 'menu', contentStore, openNested);
+					}
+				};
+				renderCurrent();
+				pageStore.add(addDisposableListener(element, EventType.KEY_DOWN, event => {
+					if (event.key !== 'ArrowLeft' && event.key !== 'Escape') {
+						return;
+					}
+					if (flyout) {
+						closeFlyout(true);
+					} else if (!goBack()) {
+						return;
+					}
+					event.preventDefault();
+					event.stopImmediatePropagation();
+				}));
+				pageStore.add(addDisposableListener(element, EventType.MOUSE_OVER, event => {
+					if (flyout && !flyout.element.contains(event.target as Node)) {
+						const button = (event.target as HTMLElement).closest('button');
+						if (button && button !== flyout.source) {
+							closeFlyout(false);
+						}
+					}
+				}));
+			};
+			renderPage(container, menu, store);
+			return store;
+		}, container => this.focusMenu(container, last));
+	}
+
+	private renderPopupItems(
+		parent: HTMLElement,
+		tab: IRegisteredRibbonTab,
+		items: readonly IRibbonItemContribution[],
+		layout: 'panel' | 'gallery' | 'menu',
+		store: DisposableStore,
+		openNested?: OpenRibbonSubmenu,
+		columns?: number,
+	): void {
+		const list = append(parent, $(layout === 'panel' ? '.ribbon-panel-grid' : layout === 'gallery' ? '.ribbon-gallery' : '.ribbon-menu-items'));
+		if (layout !== 'menu') {
+			list.style.setProperty('--ribbon-panel-columns', String(Math.round(Math.max(1, Math.min(8, columns ?? (layout === 'panel' ? 3 : 4))))));
+		}
+		for (const item of items.filter(item => this.matches(item.when))) {
+			if (item.heading || item.separator) {
+				const headingClass = layout === 'gallery' ? '.ribbon-gallery-heading' : '.ribbon-menu-heading';
+				const element = append(list, $(item.heading ? headingClass : '.ribbon-menu-separator', { role: item.heading ? 'presentation' : 'separator' }));
+				element.textContent = item.heading ? item.title ?? '' : '';
+			} else if (layout === 'gallery') {
+				this.renderGalleryItem(list, tab, item, false, true, store, openNested);
+			} else {
+				const button = this.renderContributionItem(list, tab, item, true, store, openNested, layout);
+				if (layout === 'menu' && parent.getAttribute('role') === 'menu') {
+					const split = button.closest('.ribbon-dropdown-item:not(.ribbon-dropdown-single)');
+					for (const action of split?.querySelectorAll('button') ?? [button]) {
+						action.setAttribute('role', item.pressed === undefined ? 'menuitem' : 'menuitemcheckbox');
+						if (item.pressed !== undefined) {
+							action.removeAttribute('aria-pressed');
+							action.setAttribute('aria-checked', String(item.pressed));
+						}
+					}
 				}
+				if (item.description || (layout === 'menu' && item.keybinding)) {
+					const label = button.querySelector('.ribbon-item-label');
+					if (label) {
+						const text = $('.ribbon-menu-text');
+						label.replaceWith(text);
+						text.appendChild(label);
+						if (item.description) {
+							append(text, $('span.ribbon-menu-description')).textContent = item.description;
+						}
+						if (layout === 'menu' && item.keybinding) {
+							const keybinding = $('span.ribbon-menu-keybinding');
+							keybinding.textContent = item.keybinding;
+							text.after(keybinding);
+						}
+					}
+				}
+			}
+		}
+	}
+
+	private renderGalleryStrip(parent: HTMLElement, tab: IRegisteredRibbonTab, items: readonly IRibbonItemContribution[], closeAfterRun: boolean, store: DisposableStore): void {
+		const strip = append(parent, $('.ribbon-gallery-strip'));
+		const viewport = append(strip, $('.ribbon-gallery-viewport'));
+		const track = append(viewport, $('.ribbon-gallery-track'));
+		for (const item of items) {
+			if (!item.heading && !item.separator) {
+				this.renderGalleryItem(track, tab, item, true, closeAfterRun, store);
+			}
+		}
+		for (const direction of [-1, 1]) {
+			const left = direction === -1;
+			const title = left ? localize('ribbon.galleryLeft', "Scroll gallery left") : localize('ribbon.galleryRight', "Scroll gallery right");
+			const button = append(strip, $('button.ribbon-gallery-scroll.codicon', { type: 'button', title, 'aria-label': title }));
+			button.classList.add(left ? 'codicon-chevron-left' : 'codicon-chevron-right');
+			if (left) {
+				strip.prepend(button);
+			}
+			store.add(addDisposableListener(button, EventType.CLICK, () => {
+				viewport.scrollLeft += direction * Math.max(120, viewport.clientWidth * 0.8);
+			}));
+		}
+	}
+
+	private renderGalleryItem(
+		parent: HTMLElement,
+		tab: IRegisteredRibbonTab,
+		item: IRibbonItemContribution,
+		tile: boolean,
+		closeAfterRun: boolean,
+		store: DisposableStore,
+		openNested?: OpenRibbonSubmenu,
+	): void {
+		const title = item.title ?? '';
+		const button = append(parent, $<HTMLButtonElement>(tile ? 'button.ribbon-gallery-tile' : 'button.ribbon-gallery-item', { type: 'button' }));
+		button.title = item.tooltip ?? title;
+		button.disabled = !!(item.disabled || item.placeholder || (!item.menu && !this.isContributionCommandEnabled(item.command)));
+		button.setAttribute('aria-label', title);
+		const preview = append(button, $('span.ribbon-gallery-preview'));
+		if (item.preview) {
+			const source = /^data:image\//i.test(item.preview) ? item.preview : FileAccess.uriToBrowserUri(resources.joinPath(tab.extensionLocation, item.preview)).toString(true);
+			append(preview, $('img.ribbon-gallery-image', { src: source, alt: '', draggable: 'false' }));
+		} else {
+			this.renderContributionIcon(append(preview, $('.ribbon-item-icon')), tab, item.icon);
+		}
+		append(button, $('span.ribbon-gallery-label')).textContent = title;
+		if (!tile && item.description) {
+			append(button, $('span.ribbon-gallery-description')).textContent = item.description;
+		}
+		const menu = item.menu;
+		if (menu) {
+			append(button, $('span.codicon.ribbon-chevron.codicon-chevron-down', { 'aria-hidden': 'true' }));
+			this.bindMenuTrigger(button, title, store, last => {
+				if (openNested) {
+					openNested(menu, button, last, item.submenuMode === 'flyout');
+				} else {
+					this.showContributionMenu(button, tab, menu, last);
+				}
+			}, menu.layout === 'panel' || menu.layout === 'gallery', !!openNested);
+			this.bindFlyoutHover(button, item, store, openNested);
+		} else {
+			store.add(addDisposableListener(button, EventType.CLICK, () => this.runContributionCommand(item, closeAfterRun)));
+		}
+	}
+
+	private bindFlyoutHover(button: HTMLButtonElement, item: IRibbonItemContribution, store: DisposableStore, openNested?: OpenRibbonSubmenu): void {
+		const menu = item.menu;
+		if (menu && openNested && item.submenuMode === 'flyout') {
+			store.add(addDisposableListener(button, EventType.MOUSE_ENTER, () => {
+				if (!button.disabled) {
+					openNested(menu, button, false, true, true);
+				}
+			}));
+		}
+	}
+
+	private beginMenu(anchor: HTMLElement, replace = false): boolean {
+		const wasOpen = this.openMenuAnchor === anchor;
+		this.closeOpenMenu(wasOpen && !replace);
+		if (wasOpen && !replace) {
+			return false;
+		}
+		this.openMenuAnchor = anchor;
+		anchor.setAttribute('aria-expanded', 'true');
+		return true;
+	}
+
+	private closeOpenMenu(restoreFocus = false): void {
+		const anchor = this.openMenuAnchor;
+		if (anchor) {
+			this.openMenuAnchor = undefined;
+			this.openMenuElement = undefined;
+			anchor.setAttribute('aria-expanded', 'false');
+			this.contextViewService.hideContextView();
+			if (restoreFocus && anchor.isConnected) {
+				anchor.focus();
+			}
+		}
+	}
+
+	private menuButtons(container: HTMLElement): HTMLButtonElement[] {
+		const flyout = container.closest('.ribbon-menu-flyout');
+		return Array.from(container.querySelectorAll<HTMLButtonElement>('button:not(:disabled)')).filter(button =>
+			!button.closest('[hidden]') && button.closest('.ribbon-menu-flyout') === flyout
+		);
+	}
+
+	private focusMenu(container: HTMLElement, last: boolean): void {
+		const buttons = this.menuButtons(container);
+		((last ? buttons.at(-1) : buttons[0]) ?? container.querySelector('iframe') ?? container).focus();
+	}
+
+	private showRibbonMenu(anchor: HTMLElement, render: (container: HTMLElement) => DisposableStore, focus: (container: HTMLElement) => void): IRibbonPanelHandle {
+		let container: HTMLElement;
+		const view = this.contextViewService.showContextView({
+			getAnchor: () => anchor,
+			render: element => {
+				container = element;
+				this.openMenuElement = element;
+				container.tabIndex = -1;
+				const store = render(container);
+				store.add(addDisposableListener(container.ownerDocument, EventType.MOUSE_DOWN, event => {
+					const target = event.target as Node;
+					if (!container.contains(target) && !anchor.contains(target)) {
+						this.closeOpenMenu();
+					}
+				}, true));
+				store.add(addDisposableListener(container, EventType.FOCUS_OUT, event => {
+					const target = event.relatedTarget as Node | null;
+					if (target && !container.contains(target) && !anchor.contains(target)) {
+						this.closeOpenMenu();
+					}
+				}));
+				store.add(addDisposableListener(container, EventType.KEY_DOWN, event => {
+					if (event.key === 'Escape') {
+						event.preventDefault();
+						event.stopPropagation();
+						this.closeOpenMenu(true);
+						return;
+					}
+					const target = event.target as HTMLElement;
+					const buttons = this.menuButtons(target.closest<HTMLElement>('.ribbon-menu-flyout') ?? container);
+					if (buttons.length === 0) {
+						return;
+					}
+					const index = buttons.indexOf(container.ownerDocument.activeElement as HTMLButtonElement);
+					let next: number;
+					switch (event.key) {
+						case 'ArrowDown': next = (index + 1) % buttons.length; break;
+						case 'ArrowUp': next = index > 0 ? index - 1 : buttons.length - 1; break;
+						case 'Home': next = 0; break;
+						case 'End': next = buttons.length - 1; break;
+						default: return;
+					}
+					event.preventDefault();
+					buttons[next].focus();
+				}));
+				return store;
+			},
+			focus: () => focus(container),
+			onHide: () => {
+				anchor.setAttribute('aria-expanded', 'false');
+				this.openMenuAnchor = undefined;
+				this.openMenuElement = undefined;
+				container.removeAttribute('role');
+				container.removeAttribute('aria-label');
+				container.removeAttribute('tabindex');
 			},
 		});
+		return { close: () => view.close() };
 	}
 
-	/*
-	 * 主动收起当前打开的下拉菜单（折叠分组下拉 / 扩展面板下拉 / 内置 tab 折叠
-	 * 下拉）。三类都最终走 ContextView 单例，hideContextView() 会把它们一并收
-	 * 起。状态字段一并清空，方便下次 show 时的 toggle 判定从干净状态出发。
-	 *
-	 * 注意：这里只覆盖 ContextView 单例下拉。内置 SubmenuAction 子菜单
-	 * （renderActionGroup 中走 IContextMenuService.showContextMenu）有自己的
-	 * 生命周期，由 IContextMenuService 在 ContextView 隐藏时联动收起，因此不
-	 * 纳入 openMenuKind 跟踪——历史上曾有 'contextMenu' 分支，但在改用
-	 * IContextViewService 后变成死代码，已删除以避免注释与实现不一致。
-	 */
-	private closeOpenMenu(): void {
-		if (this.openMenuKind === 'contextView') {
-			this.contextViewService.hideContextView();
-		}
-		this.openMenuAnchor = undefined;
-		this.openMenuKind = undefined;
-	}
-
-	/*
-	 * 折叠分组下拉：把分组在 ribbon 主区域里已经渲染好的 .ribbon-items 节点
-	 * "借"到 ContextView 弹层里展示，关闭时原样还回。
-	 *
-	 * 设计动机：折叠（.ribbon-group.folded）只是给 .ribbon-items 加
-	 * display:none，DOM 与所有按钮事件、命令绑定、when/enablement、responsive
-	 * 缩放状态（dataset.responsiveIndex / hidden）都完整保留。直接复用原节点
-	 * 比"按 contribution.items 重新渲染一份"更一致——用户看到的就是该分组未
-	 * 折叠时的原样内容（横向 6 行网格、full/half/third 三种尺寸、splitButton
-	 * 双层结构），无需任何额外声明。
-	 *
-	 * DOM 借还：在原 .ribbon-items 位置插入一个 <template> 占位（不可见、不参
-	 * 与布局），弹层关闭时通过 insertBefore 把 .ribbon-items 还回占位之前。
-	 * 即使 ribbon 在弹层打开期间被展开（setCollapsed(false) → render() 重建
-	 * content），onHide 也会先被触发（render 开头调 closeOpenMenu）把节点还回
-	 * 原分组、随后该分组 DOM 被 clearNode 销毁——这是正确行为，重建会生成新
-	 * 的 .ribbon-items。
-	 *
-	 * 外壳复用 .ribbon-panel-dropdown 的 --vscode-ribbon-dropdown-* 色板（PR
-	 * 已有的 Word 风格浮层外观），叠加 .ribbon-folded-dropdown 标记内部按原
-	 * ribbon 网格规则排版。容器显式设 --ribbon-item-full-height:74px，因为弹
-	 * 层不在 .ribbon-group 子树里、不会继承该变量，不设会导致网格高度塌缩。
-	 */
-	private showFoldedGroupDropdown(anchor: HTMLButtonElement, group: HTMLElement, title: string): void {
-		/*
-		 * toggle：点击的就是当前已打开下拉的 anchor → 收起返回。沿用
-		 * showContributionMenu 的判定模式（openMenuKind + openMenuAnchor）。
-		 */
-		if (this.openMenuKind === 'contextView' && this.openMenuAnchor === anchor) {
-			this.closeOpenMenu();
+	private showFoldedGroupDropdown(anchor: HTMLButtonElement, group: HTMLElement, title: string, last: boolean, renderLauncher?: (parent: HTMLElement, store: DisposableStore) => void): void {
+		if (!this.beginMenu(anchor)) {
 			return;
 		}
-		const items = group.querySelector<HTMLElement>(':scope > .ribbon-items');
-		if (!items) {
-			return;
-		}
-		this.closeOpenMenu();
-		this.openMenuAnchor = anchor;
-		this.openMenuKind = 'contextView';
-		/*
-		 * 占位节点：用 <template> 而非 <div>，避免被 .ribbon-group 的子选择器
-		 * （如 :scope > .ribbon-items）误命中，也不参与 flex/grid 布局。记录
-		 * 在 items 节点上，onHide 时反向取回。
-		 */
+		const items = group.querySelector<HTMLElement>(':scope > .ribbon-items')!;
+		const originalLayouts = Array.from(items.children, element => {
+			const button = element as HTMLElement;
+			const className = button.className;
+			const hidden = button.hidden;
+			if (button.dataset.ribbonSize) {
+				this.applyButtonLayout(button, button.dataset.ribbonSize as RibbonItemSize, button.dataset.ribbonStyle as RibbonItemStyle);
+			}
+			if (button.dataset.responsiveMenuSource) {
+				button.hidden = false;
+			}
+			if (button.dataset.responsiveMenuId) {
+				button.hidden = true;
+			}
+			return { button, className, hidden };
+		});
 		const placeholder = group.ownerDocument.createElement('template');
 		placeholder.className = 'ribbon-items-placeholder';
 		group.insertBefore(placeholder, items);
-		let firstFocusableElement: HTMLElement | undefined;
-		this.contextViewService.showContextView({
-			getAnchor: () => anchor,
-			render: container => {
-				container.classList.add('ribbon-panel-dropdown', 'ribbon-folded-dropdown');
-				container.style.setProperty('--ribbon-item-full-height', '74px');
-				container.dataset.foldedGroup = title;
-				clearNode(container);
-				container.appendChild(items);
-				firstFocusableElement = items.querySelector<HTMLElement>('button:not([disabled])') ?? undefined;
-				/*
-				 * 失焦自动收起：与 vscode 自家 breadcrumbsControl 一致，用 trackFocus
-				 * 监听浮层焦点进出，焦点移出浮层（点击浮层外任意元素、Tab 切到别处、
-				 * 切换窗口、DevTools 抢焦点等）时调 closeOpenMenu()。上游 ContextView
-				 * 默认的"外部点击关闭"只在 BUBBLE_DOWN 的 click 事件 + isAncestor 判定
-				 * 下生效，但 contextView 的容器是 layoutService.activeContainer（整个
-				 * 工作台），几乎所有点击都被判定为"在容器内"，默认 hide 路径触发不了，
-				 * 故必须显式挂 focusTracker 兜底。
-				 *
-				 * ContextView 隐藏时释放焦点跟踪器和失焦事件订阅。
-				 * 借出的 .ribbon-items 节点由 onHide 归还。
-				 */
-				const store = new DisposableStore();
-				const focusTracker = store.add(trackFocus(container));
-				store.add(focusTracker.onDidBlur(() => this.closeOpenMenu()));
-				return store;
-			},
-			focus: () => firstFocusableElement?.focus(),
-			onHide: () => {
-				/*
-				 * 还节点：只有 placeholder 仍在 group 里时才还（如果 group 已
-				 * 被 clearNode 销毁、placeholder.parentNode 为 null，节点就让
-				 * ContextView 容器随销毁一并清理）。
-				 */
-				if (placeholder.parentNode) {
-					placeholder.parentNode.insertBefore(items, placeholder);
-					placeholder.remove();
+		this.showRibbonMenu(anchor, container => {
+			container.classList.add('ribbon-folded-dropdown');
+			container.setAttribute('role', 'dialog');
+			container.setAttribute('aria-label', title);
+			container.dataset.foldedGroup = title;
+			container.appendChild(items);
+			const store = new DisposableStore();
+			renderLauncher?.(container, store);
+			store.add({ dispose: () => {
+				for (const { button, className, hidden } of originalLayouts) {
+					button.className = className;
+					button.hidden = hidden;
 				}
-				if (this.openMenuAnchor === anchor) {
-					this.openMenuAnchor = undefined;
-					this.openMenuKind = undefined;
-				}
-			},
-		});
+				placeholder.replaceWith(items);
+				delete container.dataset.foldedGroup;
+			} });
+			return store;
+		}, container => this.focusMenu(container, last));
 	}
 
-	/*
-	 * Word 风格面板下拉的统一实现。声明式 contributes.ribbon（layout:'panel'）
-	 * 和运行时 IRibbonService.showPanelDropdown 都走这里。
-	 *
-	 * 结构：
-	 *   .ribbon-panel-dropdown            ← 外壳（边框/阴影/色板）
-	 *   ├── .ribbon-panel-header?          ← 可选标题栏（含关闭按钮）
-	 *   ├── .ribbon-panel-body            ← 主体（sections + custom）
-	 *   │   ├── .ribbon-panel-section?     ← 每个 section
-	 *   │   │   ├── .ribbon-panel-section-title?
-	 *   │   │   └── .ribbon-panel-grid     ← 网格容器（columns 控制列数）
-	 *   │   │       └── .ribbon-panel-cell ← 单格（大图标 + label）
-	 *   │   └── iframe.ribbon-custom-content?
-	 *   └── .ribbon-panel-footer?          ← 预留（当前未渲染）
-	 *
-	 * 与竖排菜单的区别：使用 --vscode-ribbon-dropdown-* 专用色板，不依赖
-	 * --vscode-menu-*，避免观感被误认为"菜单栏"。
-	 */
 	showPanelDropdown(anchor: HTMLElement, descriptor: IRibbonPanelDescriptor, externalStore?: DisposableStore): IRibbonPanelHandle {
-		this.closeOpenMenu();
-		this.openMenuAnchor = anchor;
-		this.openMenuKind = 'contextView';
+		this.beginMenu(anchor, true);
 		const panelStore = externalStore ?? new DisposableStore();
 		const columns = Math.min(8, Math.max(1, descriptor.columns ?? 3));
 		let firstFocusableElement: HTMLElement | undefined;
-		this.contextViewService.showContextView({
-			getAnchor: () => anchor,
-			render: container => {
-				container.classList.add('ribbon-panel-dropdown');
-				container.style.setProperty('--ribbon-panel-columns', String(columns));
-				clearNode(container);
+		return this.showRibbonMenu(anchor, container => {
+			container.classList.add('ribbon-panel-dropdown');
+			container.setAttribute('role', 'dialog');
+			container.setAttribute('aria-label', descriptor.title ?? '');
+			container.style.setProperty('--ribbon-panel-columns', String(columns));
+			if (descriptor.title) {
+				this.renderPanelHeader(container, descriptor.title, panelStore);
+			}
 
-				if (descriptor.title) {
-					const header = append(container, $('.ribbon-panel-header'));
-					append(header, $('span.ribbon-panel-title')).textContent = descriptor.title;
-					const closeButton = append(header, $<HTMLButtonElement>('button.ribbon-panel-close.codicon.codicon-close'));
-					closeButton.type = 'button';
-					closeButton.setAttribute('aria-label', localize('ribbon.panelClose', "Close Ribbon panel"));
-					panelStore.add(addDisposableListener(closeButton, EventType.CLICK, () => this.closeOpenMenu()));
-					firstFocusableElement = closeButton;
+
+			const body = append(container, $('.ribbon-panel-body'));
+			for (const section of descriptor.sections ?? []) {
+				const sectionEl = append(body, $('.ribbon-panel-section'));
+				if (section.title) {
+					append(sectionEl, $('.ribbon-panel-section-title')).textContent = section.title;
 				}
-
-				const body = append(container, $('.ribbon-panel-body'));
-				const sections = descriptor.sections ?? [];
-				for (const section of sections) {
-					const sectionEl = append(body, $('.ribbon-panel-section'));
-					if (section.title) {
-						append(sectionEl, $('.ribbon-panel-section-title')).textContent = section.title;
-					}
-					if (section.items.length === 0) {
-						continue;
-					}
+				if (section.items.length > 0) {
 					const grid = append(sectionEl, $('.ribbon-panel-grid'));
 					for (const item of section.items) {
-						let cell: HTMLElement;
-						if (descriptor.renderItem) {
-							cell = descriptor.renderItem(grid, item);
-						} else {
-							cell = this.renderDefaultPanelCell(grid, item, panelStore);
-						}
+						const cell = descriptor.renderItem?.(grid, item) ?? this.renderDefaultPanelCell(grid, item, panelStore);
 						cell.classList.add('ribbon-panel-cell');
-						if (!cell.hasAttribute('tabindex')) {
-							cell.setAttribute('tabindex', '0');
+						if (!cell.hasAttribute('tabindex') && cell.tabIndex < 0 && !cell.matches('button:disabled')) {
+							cell.tabIndex = 0;
 						}
-						firstFocusableElement ??= cell as HTMLElement;
+						if (!cell.matches('button:disabled')) {
+							firstFocusableElement ??= cell;
+						}
 					}
 				}
-
-				if (descriptor.custom) {
-					firstFocusableElement ??= this.renderCustomMenuContent(body, descriptor.custom);
-				}
-				return panelStore;
-			},
-			focus: () => firstFocusableElement?.focus(),
-			onHide: () => {
-				if (this.openMenuAnchor === anchor) {
-					this.openMenuAnchor = undefined;
-					this.openMenuKind = undefined;
-				}
-			},
-		});
-		// ContextView 单例：handle.close 通过 closeOpenMenu 复用 hideContextView。
-		return {
-			close: () => {
-				if (this.openMenuAnchor === anchor) {
-					this.closeOpenMenu();
-				}
-			},
-		};
+			}
+			if (descriptor.custom) {
+				this.renderCustomMenuContent(body, descriptor.custom);
+			}
+			return panelStore;
+		}, container => firstFocusableElement ? firstFocusableElement.focus() : this.focusMenu(container, false));
 	}
 
-	/*
-	 * 默认面板格子渲染：用于扩展运行时调用 showPanelDropdown 但未提供
-	 * renderItem 时。生成"大图标 + label"的 button，点击执行 command。声明
-	 * 式 contributes.ribbon 走 showContributionMenu → renderItem 回调，不会
-	 * 走到这里。
-	 */
+	private renderPanelHeader(container: HTMLElement, title: string, store: DisposableStore): void {
+		const header = append(container, $('.ribbon-panel-header'));
+		append(header, $('span.ribbon-panel-title')).textContent = title;
+		const close = append(header, $('button.ribbon-panel-close.codicon.codicon-close', { type: 'button' }));
+		close.setAttribute('aria-label', localize('ribbon.panelClose', "Close Ribbon panel"));
+		store.add(addDisposableListener(close, EventType.CLICK, () => this.closeOpenMenu(true)));
+	}
+
+
 	private renderDefaultPanelCell(parent: HTMLElement, item: IRibbonPanelItem, panelStore: DisposableStore): HTMLButtonElement {
 		const button = append(parent, $<HTMLButtonElement>('button.ribbon-panel-cell-button'));
 		button.type = 'button';
 		button.setAttribute('aria-label', item.title);
-		const icon = append(button, $('.ribbon-panel-cell-icon'));
+		const icon = append(button, $('.ribbon-panel-cell-icon.ribbon-item-icon'));
 		if (item.icon) {
-			const value = typeof item.icon === 'string' ? item.icon : item.icon.dark;
+			const value = typeof item.icon === 'string' ? item.icon : isDark(this.themeService.getColorTheme().type) ? item.icon.dark : item.icon.light;
 			const themeIcon = ThemeIcon.fromString(value);
 			if (themeIcon) {
 				icon.classList.add(...ThemeIcon.asClassNameArray(themeIcon));
@@ -1196,23 +1527,27 @@ export class RibbonPart extends Part implements IRibbonService {
 	}
 
 	private createButton(parent: HTMLElement, label: string, enabled: boolean, size: RibbonItemSize = 'full', style: RibbonItemStyle = 'iconAndLabel', responsive: readonly IRibbonResponsiveLayoutContribution[] = []): { button: HTMLButtonElement; icon: HTMLElement } {
-		const button = append(parent, $<HTMLButtonElement>('button.ribbon-item'));
+		const button = append(parent, $<HTMLButtonElement>('button.ribbon-item', { type: 'button' }));
+		button.disabled = !enabled;
+		button.setAttribute('aria-label', label);
+		button.title = label;
+		this.setResponsiveLayout(button, size, style, responsive);
+		const icon = append(button, $('.ribbon-item-icon'));
+		append(button, $('span.ribbon-item-label')).textContent = label;
+		return { button, icon };
+	}
+
+	private setResponsiveLayout(button: HTMLElement, size: RibbonItemSize, style: RibbonItemStyle, responsive: readonly IRibbonResponsiveLayoutContribution[] = []): void {
 		button.dataset.ribbonSize = size;
 		button.dataset.ribbonStyle = style;
 		if (responsive.length > 0) {
 			button.dataset.responsiveLayouts = JSON.stringify(responsive);
 			button.dataset.responsiveIndex = '-1';
 		}
-		button.type = 'button';
-		button.disabled = !enabled;
-		button.setAttribute('aria-label', label);
 		this.applyButtonLayout(button, size, style);
-		const icon = append(button, $('.ribbon-item-icon'));
-		append(button, $('span.ribbon-item-label')).textContent = label;
-		return { button, icon };
 	}
 
-	private applyButtonLayout(button: HTMLButtonElement, size: RibbonItemSize, style: RibbonItemStyle = 'iconAndLabel'): void {
+	private applyButtonLayout(button: HTMLElement, size: RibbonItemSize, style: RibbonItemStyle = 'iconAndLabel'): void {
 		const layout = size === 'full' ? 'vertical' : style === 'icon' ? 'icon-only' : 'horizontal';
 		for (const candidate of ['full', 'half', 'third']) {
 			button.classList.remove(`ribbon-item-${candidate}`);
@@ -1221,13 +1556,25 @@ export class RibbonPart extends Part implements IRibbonService {
 			button.classList.remove(`ribbon-item-${candidate}`);
 		}
 		button.classList.add(`ribbon-item-${size}`, `ribbon-item-${layout}`);
-		button.title = layout === 'icon-only' ? button.getAttribute('aria-label') ?? '' : '';
+
 	}
 
 	private onTabKeyDown(event: KeyboardEvent): void {
 		const tabs = this.tabButtons;
 		const current = tabs.indexOf(getWindow(this.tabList).document.activeElement as HTMLButtonElement);
 		if (current < 0) {
+			return;
+		}
+		if (event.key === 'ArrowDown') {
+			event.preventDefault();
+			if (this.collapsed) {
+				const active = this.visibleTabs().find(tab => tab.id === this.activeTabId);
+				if (active) {
+					this.showOverlay(active, true);
+				}
+			} else {
+				this.content.focus();
+			}
 			return;
 		}
 		let target = current;
@@ -1244,6 +1591,7 @@ export class RibbonPart extends Part implements IRibbonService {
 		}
 		event.preventDefault();
 		tabs[target].focus();
+		tabs[target].scrollIntoView({ block: 'nearest', inline: 'nearest' });
 		tabs[target].click();
 	}
 

@@ -992,6 +992,18 @@
 		"--vscode-modernSash-gripForeground"
 	],
 	"others": [
+		"--ribbon-full-icon-size",
+		"--ribbon-icon-size",
+		"--ribbon-icon-url",
+		"--ribbon-item-full-height",
+		"--ribbon-panel-columns",
+		"--vscode-ribbon-dropdown-background",
+		"--vscode-ribbon-dropdown-border",
+		"--vscode-ribbon-dropdown-foreground",
+		"--vscode-ribbon-dropdown-hoverBackground",
+		"--vscode-ribbon-dropdown-sectionTitle",
+		"--vscode-ribbon-dropdown-separator",
+		"--vscode-ribbon-dropdown-shadow",
 		"--action-widget-close-start-opacity",
 		"--action-widget-close-start-transform",
 		"--activity-bar-action-gap",

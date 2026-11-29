@@ -513,39 +513,142 @@ suite('RibbonPart', () => {
 		assert.strictEqual(group.querySelector('template.ribbon-items-placeholder'), null, 'placeholder should be removed after close');
 	});
 
-	test('closes every built-in collapsed overlay on activity bar mousedown before its click handler runs', () => {
-		let delegate: IContextViewDelegate | undefined;
-		let renderDisposable: IDisposable | undefined;
-		let hidden = false;
-		const overlayElement = mainWindow.document.createElement('div');
-		const activityBarElement = mainWindow.document.createElement('div');
-		fixture.append(overlayElement, activityBarElement);
+	test('keeps dropdowns open inside a collapsed Ribbon overlay and restores focus on Escape', () => {
+		const popup = mainWindow.document.createElement('div');
+		const outside = mainWindow.document.createElement('div');
+		fixture.append(popup, outside);
+		let hide: (() => void) | undefined;
 		const contextViewService = {
-			showContextView: (newDelegate: IContextViewDelegate) => {
-				delegate = newDelegate;
-				renderDisposable = newDelegate.render(overlayElement);
-				newDelegate.focus?.();
-				return { close: () => renderDisposable?.dispose() };
+			showContextView: (delegate: IContextViewDelegate) => {
+				const disposable = delegate.render(popup);
+				delegate.focus?.();
+				hide = () => {
+					disposable.dispose();
+					popup.replaceChildren();
+					delegate.onHide?.();
+					hide = undefined;
+				};
+				return { close: () => hide?.() };
 			},
-			hideContextView: () => {
-				hidden = true;
-				renderDisposable?.dispose();
-				delegate?.onHide?.();
-			},
+			hideContextView: () => hide?.(),
 		} as unknown as IContextViewService;
-		createPart(undefined, undefined, [disposables.add(new Action('workbench.action.files.newUntitledFile', 'New File...'))], contextViewService);
-		const fileTab = tab(RibbonBuiltinTabId.File)!;
-		fileTab.dispatchEvent(new mainWindow.MouseEvent('dblclick', { bubbles: true }));
+		ribbonRegistry.setTabs([contribution({
+			groups: [{
+				id: 'menu',
+				title: 'Menu',
+				items: [{
+					type: 'dropdown',
+					title: 'More',
+					icon: '$(tools)',
+					menu: { items: [{ command: 'test.ribbon.command', title: 'Run', icon: '$(play)' }] },
+				}],
+			}],
+		})]);
+		createPart(undefined, undefined, [], contextViewService);
+		tab('test.ribbon.tab')!.dispatchEvent(new mainWindow.MouseEvent('dblclick', { bubbles: true }));
+		const activeTab = tab('test.ribbon.tab')!;
+		activeTab.focus();
+		const key = (target: Element, name: string) => target.dispatchEvent(new mainWindow.KeyboardEvent('keydown', { key: name, bubbles: true, cancelable: true }));
+		key(activeTab, 'ArrowDown');
 
-		for (const tabId of [RibbonBuiltinTabId.File, RibbonBuiltinTabId.View, RibbonBuiltinTabId.Help]) {
-			hidden = false;
-			tab(tabId)!.dispatchEvent(new mainWindow.MouseEvent('click', { bubbles: true }));
+		const overlay = mainWindow.document.querySelector<HTMLElement>('.ribbon-overlay')!;
+		const trigger = overlay.querySelector<HTMLButtonElement>('.ribbon-dropdown-single')!;
+		assert.strictEqual(mainWindow.document.activeElement, overlay);
+		key(trigger, 'ArrowDown');
+		const command = popup.querySelector<HTMLButtonElement>('.ribbon-menu-item')!;
+		assert.strictEqual(mainWindow.document.activeElement, command);
+		assert.strictEqual(overlay.isConnected, true);
+		key(command, 'Escape');
+		assert.strictEqual(mainWindow.document.activeElement, trigger);
+		assert.strictEqual(overlay.isConnected, true);
+		outside.dispatchEvent(new mainWindow.MouseEvent('mousedown', { bubbles: true }));
+		assert.strictEqual(overlay.isConnected, false);
+	});
 
-			const overlayButton = overlayElement.querySelector<HTMLButtonElement>('.ribbon-item')!;
-			assert.strictEqual(mainWindow.document.activeElement, overlayButton);
-			activityBarElement.dispatchEvent(new mainWindow.MouseEvent('mousedown', { bubbles: true }));
+	test('opens a gallery flyout and runs a panel footer command with its arguments', () => {
+		const popup = mainWindow.document.createElement('div');
+		fixture.append(popup);
+		let hide: (() => void) | undefined;
+		let executed: unknown[] = [];
+		const contextViewService = {
+			showContextView: (delegate: IContextViewDelegate) => {
+				const disposable = delegate.render(popup);
+				delegate.focus?.();
+				hide = () => {
+					disposable.dispose();
+					popup.replaceChildren();
+					delegate.onHide?.();
+					hide = undefined;
+				};
+				return { close: () => hide?.() };
+			},
+			hideContextView: () => hide?.(),
+		} as unknown as IContextViewService;
+		const commandService = {
+			executeCommand: async (...args: unknown[]) => { executed = args; },
+		} as unknown as ICommandService;
+		ribbonRegistry.setTabs([contribution({
+			groups: [{
+				id: 'gallery',
+				title: 'Gallery',
+				layout: 'gallery',
+				items: [{
+					title: 'Preview',
+					type: 'dropdown',
+					icon: '$(tools)',
+					menu: {
+						items: [{
+							title: 'Options',
+							type: 'dropdown',
+							icon: '$(settings)',
+							submenuMode: 'flyout',
+							menu: {
+								layout: 'panel',
+								title: 'Options',
+								items: [{ heading: true, title: 'Actions' }, { title: 'Unavailable', placeholder: true }],
+								footer: [{ title: 'Apply', command: 'test.ribbon.apply', icon: '$(check)', arguments: [42] }],
+							},
+						}],
+					},
+				}],
+			}],
+		})]);
+		createPart(undefined, undefined, [], contextViewService, undefined, commandService);
+		fixture.querySelector<HTMLButtonElement>('.ribbon-gallery-tile')!.click();
+		const options = popup.querySelector<HTMLButtonElement>('.ribbon-dropdown-single')!;
+		const key = (target: Element, name: string) => target.dispatchEvent(new mainWindow.KeyboardEvent('keydown', { key: name, bubbles: true, cancelable: true }));
+		key(options, 'ArrowRight');
+		let flyout = popup.querySelector<HTMLElement>('.ribbon-menu-flyout')!;
+		assert.strictEqual(flyout.querySelector('.ribbon-menu-heading')?.textContent, 'Actions');
+		assert.strictEqual(flyout.querySelector<HTMLButtonElement>('.is-placeholder')?.disabled, true);
 
-			assert.strictEqual(hidden, true, `expected ${tabId} overlay to close`);
+		key(flyout.querySelector('.ribbon-panel-close')!, 'Escape');
+		assert.strictEqual(popup.querySelector('.ribbon-menu-flyout'), null);
+		assert.strictEqual(mainWindow.document.activeElement, options);
+
+		options.click();
+		flyout = popup.querySelector<HTMLElement>('.ribbon-menu-flyout')!;
+		flyout.querySelector<HTMLButtonElement>('.ribbon-panel-footer button')!.click();
+		assert.deepStrictEqual(executed, ['test.ribbon.apply', 42]);
+		assert.strictEqual(popup.childElementCount, 0);
+	});
+
+	test('shows reference icon dimensions for full, half and third buttons', () => {
+		ribbonRegistry.setTabs([contribution({
+			groups: [{
+				id: 'sizes',
+				title: 'Sizes',
+				items: (['full', 'half', 'third'] as const).map(size => ({
+					command: 'test.ribbon.' + size, title: size, size, icon: '$(add)',
+				})),
+			}],
+		})]);
+		createPart();
+		for (const [size, pixels] of [['full', '37px'], ['half', '22px'], ['third', '18px']]) {
+			const icon = fixture.querySelector('.ribbon-item-' + size + ' .ribbon-item-icon')!;
+			const style = mainWindow.getComputedStyle(icon);
+			assert.strictEqual(style.width, pixels);
+			assert.strictEqual(style.height, pixels);
 		}
 	});
 
@@ -579,9 +682,9 @@ suite('RibbonPart', () => {
 		})]);
 		createPart(themeService);
 
-		assert.match(fileIcon().style.backgroundImage, /dark\.svg/);
+		assert.match(fileIcon().style.getPropertyValue('--ribbon-icon-url').replaceAll('\\', ''), /dark\.svg/);
 		themeService.setTheme(new TestColorTheme({}, ColorScheme.LIGHT));
-		assert.match(fileIcon().style.backgroundImage, /light\.svg/);
+		assert.match(fileIcon().style.getPropertyValue('--ribbon-icon-url').replaceAll('\\', ''), /light\.svg/);
 	});
 
 	test('reserves built-in tab identifiers', () => {

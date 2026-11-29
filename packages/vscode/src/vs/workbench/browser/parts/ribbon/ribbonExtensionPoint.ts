@@ -25,10 +25,10 @@ export type RibbonItemType = 'button' | 'splitButton' | 'dropdown';
  *   内容区，使用 `--vscode-ribbon-dropdown-*` 专用色板。扩展声明 `layout:
  *   'panel'` 即可让分组/单体/分割下拉弹出面板而非菜单。
  */
-export type RibbonMenuLayout = 'menu' | 'panel';
+export type RibbonMenuLayout = 'menu' | 'panel' | 'gallery';
 
 export interface IRibbonResponsiveLayoutContribution {
-	readonly size: RibbonItemSize;
+	readonly size?: RibbonItemSize;
 	readonly style?: RibbonItemStyle;
 }
 
@@ -48,11 +48,7 @@ export interface IRibbonCustomContentContribution {
 export interface IRibbonMenuContribution {
 	readonly items?: readonly IRibbonItemContribution[];
 	readonly custom?: IRibbonCustomContentContribution;
-	/*
-	 * 浮层布局。默认 `menu`（竖排命令列表）；设为 `panel` 时弹出 Word 风格的
-	 * 紧凑面板。`panel` 模式下额外读取 `title` / `columns` 作为面板标题与网
-	 * 格列数提示。
-	 */
+	readonly footer?: readonly IRibbonItemContribution[];
 	readonly layout?: RibbonMenuLayout;
 	readonly title?: string;
 	readonly columns?: number;
@@ -61,9 +57,19 @@ export interface IRibbonMenuContribution {
 export interface IRibbonItemContribution {
 	readonly type?: RibbonItemType;
 	readonly command?: string;
-	readonly title: string;
-	readonly icon: string | IRibbonIconPath;
+	readonly title?: string;
+	readonly icon?: string | IRibbonIconPath;
 	readonly menu?: IRibbonMenuContribution;
+	readonly submenuMode?: 'replace' | 'flyout';
+	readonly description?: string;
+	readonly tooltip?: string;
+	readonly keybinding?: string;
+	readonly preview?: string;
+	readonly heading?: boolean;
+	readonly separator?: boolean;
+	readonly disabled?: boolean;
+	readonly placeholder?: boolean;
+	readonly pressed?: boolean;
 	readonly size?: RibbonItemSize;
 	readonly style?: RibbonItemStyle;
 	readonly responsive?: readonly IRibbonResponsiveLayoutContribution[];
@@ -71,14 +77,7 @@ export interface IRibbonItemContribution {
 	readonly order?: number;
 	readonly when?: string;
 	readonly arguments?: readonly unknown[];
-	/*
-	 * 声明式 contribution 来自 package.json 的 JSON 解析结果，扩展作者可能
-	 * 携带额外自定义字段。index signature 让本接口与 IRibbonPanelItem 结构
-	 * 兼容——后者用于运行时 showPanelDropdown 的描述符；声明式 panel 布局
-	 * （layout: 'panel'）会把 IRibbonItemContribution[] 透传给 panel 渲染，
-	 * 没有 index signature 会导致 TS 拒绝赋值（TS2322）。
-	 */
-	[key: string]: unknown;
+
 }
 
 export interface IRibbonGroupContribution {
@@ -87,6 +86,13 @@ export interface IRibbonGroupContribution {
 	readonly order?: number;
 	readonly when?: string;
 	readonly items: readonly IRibbonItemContribution[];
+	readonly layout?: 'default' | 'gallery';
+	readonly dialogLauncher?: {
+		readonly command: string;
+		readonly arguments?: readonly unknown[];
+		readonly title?: string;
+		readonly icon?: IRibbonItemContribution['icon'];
+	};
 }
 
 export interface IRibbonTabContribution {
@@ -163,26 +169,40 @@ const ribbonCustomContentSchema: IJSONSchema = {
 	},
 };
 
+const ribbonIconProperty: IJSONSchema = {
+description: localize('ribbon.icon', "Theme icon such as `{0}`, an extension-relative icon path, or light and dark icon paths.", '$(add)'),
+	anyOf: [
+		{ type: 'string' },
+		{ type: 'object', required: ['light', 'dark'], additionalProperties: false, properties: { light: { type: 'string' }, dark: { type: 'string' } } },
+	],
+};
+
 const ribbonItemSchema: IJSONSchema = {
 	type: 'object',
 	additionalProperties: false,
-	required: ['title', 'icon'],
 	oneOf: [
-		{ required: ['command'], not: { required: ['menu'] }, properties: { type: { enum: ['button'] } } },
-		{ required: ['type', 'command', 'menu'], properties: { type: { enum: ['splitButton'] } } },
-		{ required: ['type', 'menu'], not: { required: ['command'] }, properties: { type: { enum: ['dropdown'] } } },
+		{ required: ['title', 'heading'], properties: { heading: { const: true } }, not: { anyOf: [{ required: ['command'] }, { required: ['menu'] }] } },
+		{ required: ['separator'], properties: { separator: { const: true } }, not: { anyOf: [{ required: ['command'] }, { required: ['menu'] }] } },
+		{ required: ['title', 'placeholder'], properties: { placeholder: { const: true } }, not: { anyOf: [{ required: ['command'] }, { required: ['menu'] }] } },
+		{ required: ['title', 'icon', 'command'], not: { required: ['menu'] }, properties: { type: { enum: ['button'] } } },
+		{ required: ['title', 'icon', 'type', 'command', 'menu'], properties: { type: { enum: ['splitButton'] } } },
+		{ required: ['title', 'icon', 'type', 'menu'], not: { required: ['command'] }, properties: { type: { enum: ['dropdown'] } } },
 	],
 	properties: {
 		type: { type: 'string', enum: ['button', 'splitButton', 'dropdown'], default: 'button', description: localize('ribbon.itemType', "A command button, an Office-style split button, or a menu-only dropdown button.") },
 		command: { type: 'string', description: localize('ribbon.command', "Identifier of a command declared in the commands contribution point.") },
 		title: { type: 'string', description: localize('ribbon.itemTitle', "Human readable label of the Ribbon command.") },
-		icon: {
-		description: localize('ribbon.icon', "Theme icon such as `{0}`, an extension-relative icon path, or light and dark icon paths.", '$(add)'),
-			anyOf: [
-				{ type: 'string' },
-				{ type: 'object', required: ['light', 'dark'], additionalProperties: false, properties: { light: { type: 'string' }, dark: { type: 'string' } } },
-			],
-		},
+		icon: ribbonIconProperty,
+		submenuMode: { type: 'string', enum: ['replace', 'flyout'], default: 'replace' },
+		description: { type: 'string', description: localize('ribbon.description', "Additional text displayed in menus, panels and galleries.") },
+		tooltip: { type: 'string' },
+		keybinding: { type: 'string' },
+		preview: { type: 'string', description: localize('ribbon.preview', "Gallery preview image relative to the extension folder, or a data URI.") },
+		heading: { type: 'boolean' },
+		separator: { type: 'boolean' },
+		disabled: { type: 'boolean' },
+		placeholder: { type: 'boolean' },
+		pressed: { type: 'boolean' },
 		order: orderProperty,
 		size: { type: 'string', enum: ['full', 'half', 'third'], default: 'full', description: localize('ribbon.itemSize', "Button height relative to the Ribbon content: full, half, or third.") },
 		style: { type: 'string', enum: ['icon', 'iconAndLabel'], default: 'iconAndLabel', description: localize('ribbon.itemStyle', "Compact button content: icon only, or an icon followed by its label. Full-height buttons always place the icon above the label.") },
@@ -191,7 +211,7 @@ const ribbonItemSchema: IJSONSchema = {
 			items: {
 				type: 'object',
 				additionalProperties: false,
-				required: ['size'],
+				minProperties: 1,
 				properties: {
 					size: { type: 'string', enum: ['full', 'half', 'third'] },
 					style: { type: 'string', enum: ['icon', 'iconAndLabel'], default: 'iconAndLabel' },
@@ -224,7 +244,8 @@ const ribbonItemSchema: IJSONSchema = {
 			properties: {
 				items: { type: 'array', minItems: 1, items: { $ref: '#/definitions/ribbonItem' } },
 				custom: ribbonCustomContentSchema,
-				layout: { type: 'string', enum: ['menu', 'panel'], default: 'menu', description: localize('ribbon.menuLayout', "Popup style: a vertical command menu, or a Word-like panel with grouped large-icon buttons.") },
+				footer: { type: 'array', items: { $ref: '#/definitions/ribbonItem' } },
+				layout: { type: 'string', enum: ['menu', 'panel', 'gallery'], default: 'menu', description: localize('ribbon.menuLayout', "Popup style: a vertical command menu, a panel with large-icon buttons, or a gallery of previews.") },
 				title: { type: 'string', description: localize('ribbon.menuTitle', "Optional panel header shown when layout is 'panel'.") },
 				columns: { type: 'number', minimum: 1, maximum: 8, default: 3, description: localize('ribbon.menuColumns', "Suggested column count for panel layout.") },
 			},
@@ -242,6 +263,18 @@ const ribbonGroupSchema: IJSONSchema = {
 		order: orderProperty,
 		when: whenProperty,
 		items: { type: 'array', minItems: 1, items: ribbonItemSchema },
+		layout: { type: 'string', enum: ['default', 'gallery'], default: 'default' },
+		dialogLauncher: {
+			type: 'object',
+			additionalProperties: false,
+			required: ['command'],
+			properties: {
+				command: { type: 'string' },
+				arguments: { type: 'array', items: {} },
+				title: { type: 'string' },
+				icon: ribbonIconProperty,
+			},
+		},
 	},
 };
 
@@ -283,8 +316,14 @@ function orderOf(value: { readonly order?: number }): number {
 }
 
 function sortItems(items: readonly IRibbonItemContribution[]): IRibbonItemContribution[] {
-	return items.map(item => item.menu?.items ? { ...item, menu: { ...item.menu, items: sortItems(item.menu.items) } } : item)
-		.sort((a, b) => orderOf(a) - orderOf(b) || (a.command ?? a.title).localeCompare(b.command ?? b.title));
+	return items.map(item => item.menu ? {
+		...item,
+		menu: {
+			...item.menu,
+			items: item.menu.items && sortItems(item.menu.items),
+			footer: item.menu.footer && sortItems(item.menu.footer),
+		},
+	} : item).sort((a, b) => orderOf(a) - orderOf(b) || (a.command ?? a.title ?? '').localeCompare(b.command ?? b.title ?? ''));
 }
 
 ribbonExtensionPoint.setHandler((extensions) => {
