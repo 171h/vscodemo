@@ -1,3 +1,6 @@
 [submodule "cloudsolve"]
 	path = packages/cloudsolve
 	url = https://github.com/171h/cloudsolve.git
+[submodule "vscode-loc"]
+	path = packages/vscode-loc
+	url = https://github.com/Microsoft/vscode-loc.git
