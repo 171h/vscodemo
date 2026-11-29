@@ -4,7 +4,6 @@
  *--------------------------------------------------------------------------------------------*/
 
 import fs from 'fs';
-import glob from 'glob';
 import path from 'path';
 
 export const apiProposalNamesSource = 'src/vscode-dts/**';
@@ -52,8 +51,9 @@ export function checkApiProposalNames(repoRoot: string): void {
 	const declarationsPath = path.join(repoRoot, 'src', 'vscode-dts');
 	// Globs allow missing directories, but validation must not silently accept missing inputs.
 	fs.readdirSync(declarationsPath);
-	const proposalFiles = glob.sync(apiProposalNamesSource, { cwd: repoRoot, absolute: true })
+	const proposalFiles = fs.globSync(apiProposalNamesSource, { cwd: repoRoot })
 		.filter(filePath => getApiProposalName(filePath) !== undefined)
+		.map(filePath => path.join(repoRoot, filePath))
 		.sort();
 
 	if (proposalFiles.length === 0) {
@@ -66,7 +66,7 @@ export function checkApiProposalNames(repoRoot: string): void {
 	}
 
 	const registryPath = path.join(repoRoot, 'src', 'vs', 'platform', 'extensions', 'common', 'extensionsApiProposals.ts');
-	const updateMessage = 'Run "npm run gulp compile-api-proposal-names" from the repository root and include the updated registry with your change.';
+	const updateMessage = 'Run "pnpm run gulp compile-api-proposal-names" from the repository root and include the updated registry with your change.';
 	let existing: string;
 	try {
 		existing = fs.readFileSync(registryPath, 'utf8');
