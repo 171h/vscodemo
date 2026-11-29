@@ -10,13 +10,15 @@ import { Queue } from '../../../base/common/async.js';
 import { Disposable } from '../../../base/common/lifecycle.js';
 import { Schemas } from '../../../base/common/network.js';
 import { join } from '../../../base/common/path.js';
+import { readBuiltinLanguagePacks } from '../../../base/node/builtinLanguagePacks.js';
 import { Promises } from '../../../base/node/pfs.js';
 import { INativeEnvironmentService } from '../../environment/common/environment.js';
 import { IExtensionGalleryService, IExtensionIdentifier, IExtensionManagementService, ILocalExtension } from '../../extensionManagement/common/extensionManagement.js';
 import { areSameExtensions } from '../../extensionManagement/common/extensionManagementUtil.js';
 import { ILogService } from '../../log/common/log.js';
-import { ILocalizationContribution } from '../../extensions/common/extensions.js';
+import { ExtensionType, ILocalizationContribution } from '../../extensions/common/extensions.js';
 import { ILanguagePackItem, LanguagePackBaseService } from '../common/languagePacks.js';
+import type { ILanguagePack as IBuiltinLanguagePack } from '../../../nls.js';
 import { URI } from '../../../base/common/uri.js';
 
 interface ILanguagePack {
@@ -31,10 +33,11 @@ interface ILanguagePack {
 
 export class NativeLanguagePackService extends LanguagePackBaseService {
 	private readonly cache: LanguagePacksCache;
+	private builtinLanguagePacks: Promise<Record<string, IBuiltinLanguagePack>> | undefined;
 
 	constructor(
 		@IExtensionManagementService private readonly extensionManagementService: IExtensionManagementService,
-		@INativeEnvironmentService environmentService: INativeEnvironmentService,
+		@INativeEnvironmentService private readonly environmentService: INativeEnvironmentService,
 		@IExtensionGalleryService extensionGalleryService: IExtensionGalleryService,
 		@ILogService private readonly logService: ILogService
 	) {
@@ -51,7 +54,7 @@ export class NativeLanguagePackService extends LanguagePackBaseService {
 	}
 
 	async getBuiltInExtensionTranslationsUri(id: string, language: string): Promise<URI | undefined> {
-		const packs = await this.cache.getLanguagePacks();
+		const packs = await this.getLanguagePacks();
 		const pack = packs[language];
 		if (!pack) {
 			this.logService.warn(`No language pack found for ${language}`);
@@ -63,7 +66,7 @@ export class NativeLanguagePackService extends LanguagePackBaseService {
 	}
 
 	async getInstalledLanguages(): Promise<Array<ILanguagePackItem>> {
-		const languagePacks = await this.cache.getLanguagePacks();
+		const languagePacks = await this.getLanguagePacks();
 		const languages: ILanguagePackItem[] = Object.keys(languagePacks).map(locale => {
 			const languagePack = languagePacks[locale];
 			const baseQuickPick = this.createQuickPickItem(locale, languagePack.label);
@@ -75,6 +78,12 @@ export class NativeLanguagePackService extends LanguagePackBaseService {
 		languages.push(this.createQuickPickItem('en', 'English'));
 		languages.sort((a, b) => a.label.localeCompare(b.label));
 		return languages;
+	}
+
+	private async getLanguagePacks(): Promise<Record<string, IBuiltinLanguagePack>> {
+		this.builtinLanguagePacks ??= readBuiltinLanguagePacks(this.environmentService.builtinExtensionsPath);
+		const [builtinPacks, userPacks] = await Promise.all([this.builtinLanguagePacks, this.cache.getLanguagePacks()]);
+		return { ...builtinPacks, ...userPacks };
 	}
 
 	private async postInstallExtension(extension: ILocalExtension): Promise<void> {
@@ -93,7 +102,7 @@ export class NativeLanguagePackService extends LanguagePackBaseService {
 	}
 
 	async update(): Promise<boolean> {
-		const [current, installed] = await Promise.all([this.cache.getLanguagePacks(), this.extensionManagementService.getInstalled()]);
+		const [current, installed] = await Promise.all([this.cache.getLanguagePacks(), this.extensionManagementService.getInstalled(ExtensionType.User)]);
 		const updated = await this.cache.update(installed);
 		return !equals(Object.keys(current), Object.keys(updated));
 	}

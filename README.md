@@ -7,7 +7,8 @@ VSCodemo 是面向扩展开发与调试的 VS Code 宿主，包含 Ribbon 功能
 | `packages/vscode/` | VS Code 工作台源码、Ribbon 扩展点、测试、产品配置和品牌资源 |
 | `packages/vscodium/` | VSCodium 构建与打包工具，仓库脚本位于其 `scripts/` 目录 |
 | `packages/cloudsolve/` | CloudSolve 子模块，`apps/vscode` 随 VSCodemo 作为内置扩展分发 |
-| `upstream.lock.json` | 两份上游源码的仓库、版本和原始提交 |
+| `packages/vscode-loc/` | 微软 VS Code 语言包子模块，作为内置扩展随宿主分发 |
+| `upstream.lock.json` | VS Code、VSCodium 与语言包的上游版本和提交 |
 | `build-output/vscodium/` | 发行构建目录，安装包和压缩包位于其 `assets/` 子目录 |
 
 ## 本地开发

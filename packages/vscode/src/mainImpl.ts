@@ -151,6 +151,7 @@ let nlsConfigurationPromise: Promise<INLSConfiguration> | undefined = undefined;
 perf.mark('code/willGetPreferredSystemLanguages');
 const osLocale = processZhLocale((app.getPreferredSystemLanguages()?.[0] ?? 'en').toLowerCase());
 perf.mark('code/didGetPreferredSystemLanguages');
+const builtinExtensionsPath = args['builtin-extensions-dir'] ? path.resolve(args['builtin-extensions-dir']) : undefined;
 const userLocale = getUserDefinedLocale(argvConfig);
 if (userLocale) {
 	nlsConfigurationPromise = resolveNLSConfiguration({
@@ -158,6 +159,7 @@ if (userLocale) {
 		osLocale,
 		commit: product.commit,
 		nlsMetadataHash: product.nlsMetadataHash,
+		builtinExtensionsPath,
 		userDataPath,
 		nlsMetadataPath: import.meta.dirname
 	});
@@ -764,6 +766,7 @@ async function resolveNlsConfiguration(): Promise<INLSConfiguration> {
 			osLocale,
 			commit: product.commit,
 			nlsMetadataHash: product.nlsMetadataHash,
+			builtinExtensionsPath,
 			userDataPath,
 			nlsMetadataPath: import.meta.dirname
 		});

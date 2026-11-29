@@ -6,7 +6,8 @@
 import { join } from '../common/path.js';
 import { promises } from 'fs';
 import { mark } from '../common/performance.js';
-import { ILanguagePacks, INLSConfiguration } from '../../nls.js';
+import { ILanguagePack, ILanguagePacks, INLSConfiguration } from '../../nls.js';
+import { readBuiltinLanguagePacks } from './builtinLanguagePacks.js';
 import { Promises } from './pfs.js';
 
 export interface IResolveNLSConfigurationContext {
@@ -15,6 +16,9 @@ export interface IResolveNLSConfigurationContext {
 	 * Location where `nls.messages.json` and `nls.keys.json` are stored.
 	 */
 	readonly nlsMetadataPath: string;
+
+	/** Override the location of bundled extensions. */
+	readonly builtinExtensionsPath?: string;
 
 	/**
 	 * Precomputed identity of the commit and NLS tables, supplied by packaged products.
@@ -44,7 +48,7 @@ export interface IResolveNLSConfigurationContext {
 	readonly osLocale: string;
 }
 
-export async function resolveNLSConfiguration({ userLocale, osLocale, userDataPath, commit, nlsMetadataPath, nlsMetadataHash }: IResolveNLSConfigurationContext): Promise<INLSConfiguration> {
+export async function resolveNLSConfiguration({ userLocale, osLocale, userDataPath, commit, nlsMetadataPath, nlsMetadataHash, builtinExtensionsPath }: IResolveNLSConfigurationContext): Promise<INLSConfiguration> {
 	mark('code/willGenerateNls');
 
 	if (
@@ -58,25 +62,19 @@ export async function resolveNLSConfiguration({ userLocale, osLocale, userDataPa
 	}
 
 	try {
-		const languagePacks = await getLanguagePackConfigurations(userDataPath);
-		if (!languagePacks) {
-			return defaultNLSConfiguration(userLocale, osLocale, nlsMetadataPath);
+		const [builtinPacks, installedPacks] = await Promise.all([
+			readBuiltinLanguagePacks(builtinExtensionsPath ?? join(nlsMetadataPath, '..', 'extensions')),
+			getLanguagePackConfigurations(userDataPath),
+		]);
+		const languagePacks = { ...builtinPacks, ...installedPacks };
+		let resolvedLanguage = resolveLanguagePackLanguage(languagePacks, userLocale);
+		let languagePack = resolvedLanguage ? languagePacks[resolvedLanguage] : undefined;
+		if (!(await hasCoreTranslations(languagePack))) {
+			resolvedLanguage = resolveLanguagePackLanguage(builtinPacks, userLocale);
+			languagePack = resolvedLanguage ? builtinPacks[resolvedLanguage] : undefined;
 		}
-
-		const resolvedLanguage = resolveLanguagePackLanguage(languagePacks, userLocale);
-		if (!resolvedLanguage) {
-			return defaultNLSConfiguration(userLocale, osLocale, nlsMetadataPath);
-		}
-
-		const languagePack = languagePacks[resolvedLanguage];
-		const mainLanguagePackPath = languagePack?.translations?.['vscode'];
-		if (
-			!languagePack ||
-			typeof languagePack.hash !== 'string' ||
-			!languagePack.translations ||
-			typeof mainLanguagePackPath !== 'string' ||
-			!(await Promises.exists(mainLanguagePackPath))
-		) {
+		const mainLanguagePackPath = languagePack?.translations?.vscode;
+		if (!resolvedLanguage || !languagePack || !mainLanguagePackPath) {
 			return defaultNLSConfiguration(userLocale, osLocale, nlsMetadataPath);
 		}
 
@@ -180,6 +178,11 @@ async function getLanguagePackConfigurations(userDataPath: string): Promise<ILan
 	} catch (err) {
 		return undefined; // Do nothing. If we can't read the file we have no language pack config.
 	}
+}
+
+async function hasCoreTranslations(languagePack: ILanguagePack | undefined): Promise<boolean> {
+	const main = languagePack?.translations?.vscode;
+	return typeof languagePack?.hash === 'string' && typeof main === 'string' && await Promises.exists(main);
 }
 
 function resolveLanguagePackLanguage(languagePacks: ILanguagePacks, locale: string | undefined): string | undefined {

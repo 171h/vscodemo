@@ -8,6 +8,7 @@ node_modules
 .build/
 /extensionsCG/
 /extensions/cloudsolve/
+/extensions/vscode-language-pack-*/
 .vscode/extensions/**/out/
 extensions/**/dist/
 src/vs/base/browser/ui/codicons/codicon/codicon.ttf

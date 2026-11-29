@@ -14,11 +14,19 @@ if (!cloudsolveStatus.startsWith(' ') || /^[+U-]/m.test(cloudsolveStatus)
 	|| !existsSync(path.join(cloudsolveRoot, 'third_party/vscode-codicons/package.json'))) {
 	throw new Error('CloudSolve 子模块及其图标子模块必须检出锁定提交。请执行 git submodule update --init --recursive -- packages/cloudsolve。');
 }
+const localizationPath = 'packages/vscode-loc';
+const localizationRoot = path.join(root, localizationPath);
+const localizationStatus = git(root, ['submodule', 'status', '--', localizationPath]);
+const localizationCommit = JSON.parse(readFileSync(path.join(root, 'upstream.lock.json'), 'utf8'))['vscode-loc'].commit;
+if (!localizationStatus.startsWith(' ' + localizationCommit + ' ')) {
+	throw new Error('vscode-loc 子模块必须检出 upstream.lock.json 锁定的提交。请运行 git submodule update --init -- packages/vscode-loc。');
+}
 const inputs = ['OS_NAME', 'VSCODE_ARCH', 'RELEASE_VERSION', 'BUILD_SOURCEVERSION',
 	'BUILD_SOURCEVERSION_DATE', 'MS_TAG', 'MS_COMMIT', 'APP_NAME', 'APP_DISPLAY_NAME',
 	'MSI_PRODUCT_UPGRADE_CODE', 'WINDOWS_PRODUCT_VERSION'];
 const metadata = Object.fromEntries(inputs.map(name => [name, process.env[name] ?? '']));
 metadata.CLOUDSOLVE_COMMIT = cloudsolveStatus.slice(1, 41);
+metadata.VSCODE_LOC_COMMIT = localizationCommit;
 const serialized = JSON.stringify(metadata, null, 2) + '\n';
 
 if (process.argv[2] === 'yes') {
@@ -57,6 +65,14 @@ for (const file of cloudsolveFiles.split('\0').filter(Boolean)) {
 	mkdirSync(path.dirname(destination), { recursive: true });
 	cpSync(path.join(cloudsolveRoot, file), destination, { verbatimSymlinks: true });
 }
+
+const localizationFiles = git(localizationRoot, ['ls-files', '--cached', '-z', '--', 'i18n', 'LICENSE.md']);
+for (const file of localizationFiles.split('\0').filter(Boolean)) {
+	const destination = path.join(stage, 'vscode-loc', file);
+	mkdirSync(path.dirname(destination), { recursive: true });
+	cpSync(path.join(localizationRoot, file), destination);
+}
+writeFileSync(path.join(stage, 'vscode-loc', '.vscodemo-commit'), localizationCommit + '\n');
 
 // 发布包继续使用安装器和上游打包任务约定的许可证文件名。
 cpSync(path.join(root, 'LICENSE'), path.join(stage, 'vscode/LICENSE.txt'));

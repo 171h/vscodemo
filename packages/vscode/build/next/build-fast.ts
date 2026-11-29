@@ -18,6 +18,8 @@ const BUILD_SCOPES = ['src', 'extensions', '.vscode/extensions', 'build', 'gulpf
 const API_PROPOSALS_OUTPUT = 'src/vs/platform/extensions/common/extensionsApiProposals.ts';
 const EXTENSION_POINTS_OUTPUT = 'src/vs/workbench/services/extensions/common/extensionPoints.json';
 const CLOUDSOLVE_PATH = '../cloudsolve';
+const LANGUAGE_PACKS_PATH = '../vscode-loc';
+const languagePacksLicense = path.join(LANGUAGE_PACKS_PATH, 'LICENSE.md');
 const cloudsolveManifest = path.join(CLOUDSOLVE_PATH, 'apps/vscode/package.json');
 const EXTENSION_BUILD_ARGS = ['run', 'gulp', 'transpile-extensions', 'compile-extension-media'];
 
@@ -278,6 +280,10 @@ export async function collectSnapshot(repoRoot: string): Promise<BuildFastSnapsh
 		const cloudsolveHead = await runGit(path.join(repoRoot, CLOUDSOLVE_PATH), ['rev-parse', 'HEAD']);
 		dirty[CLOUDSOLVE_PATH] = cloudsolveHead.toString('utf8').trim();
 	}
+	if (await pathExists(path.join(repoRoot, languagePacksLicense))) {
+		const localizationHead = await runGit(path.join(repoRoot, LANGUAGE_PACKS_PATH), ['rev-parse', 'HEAD']);
+		dirty[LANGUAGE_PACKS_PATH] = localizationHead.toString('utf8').trim();
+	}
 	return { head, dirty };
 }
 
@@ -374,7 +380,7 @@ function affectsLane(filePath: string, lane: BuildLane): boolean {
 	}
 	switch (lane) {
 		case 'client': return filePath.startsWith('src/');
-		case 'extensions': return filePath === CLOUDSOLVE_PATH || filePath.startsWith('extensions/') || filePath.startsWith('.vscode/extensions/');
+		case 'extensions': return filePath === CLOUDSOLVE_PATH || filePath === LANGUAGE_PACKS_PATH || filePath.startsWith('extensions/') || filePath.startsWith('.vscode/extensions/');
 	}
 }
 
@@ -389,7 +395,9 @@ async function getOutputStatus(repoRoot: string): Promise<OutputStatus> {
 	]);
 	const hasCloudsolve = await pathExists(path.join(repoRoot, cloudsolveManifest));
 	const hasCloudsolveOutput = !hasCloudsolve || await pathExists(path.join(repoRoot, 'extensions/cloudsolve/package.json'));
-	return { client, extensions: extensions && hasCloudsolveOutput };
+	const hasLanguagePacks = await pathExists(path.join(repoRoot, languagePacksLicense));
+	const hasLanguagePacksOutput = !hasLanguagePacks || await pathExists(path.join(repoRoot, '.build', 'builtin-language-packs.json'));
+	return { client, extensions: extensions && hasCloudsolveOutput && hasLanguagePacksOutput };
 }
 
 function validateSelectedOutputs(plan: BuildFastPlan, outputs: OutputStatus): void {

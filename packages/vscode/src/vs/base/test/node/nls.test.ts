@@ -88,6 +88,34 @@ suite('NLS configuration', () => {
 		return { ...configuration.languagePack, messages };
 	}
 
+	test('uses a bundled language pack with a fresh profile and prefers a user-installed pack', async () => {
+		const manifestPath = join(testDir, 'extensions', 'vscode-language-pack-de');
+		await promises.mkdir(manifestPath, { recursive: true });
+		await promises.writeFile(join(manifestPath, 'package.json'), JSON.stringify({
+			name: 'vscode-language-pack-de',
+			publisher: 'MS-CEINTL',
+			version: '1.0.0',
+			contributes: { localizations: [{
+				languageId: 'de',
+				languageName: 'German',
+				translations: [{ id: 'vscode', path: './main.i18n.json' }]
+			}] }
+		}));
+		await promises.writeFile(join(manifestPath, 'main.i18n.json'), JSON.stringify({ contents: { 'vs/base/test': { first: 'Integriert' } } }));
+
+		const metadata = await writeMetadata('out', [['vs/base/test', ['first', 'missing']]], ['First', 'Fallback']);
+		const fromUser = await resolveMessages(metadata);
+		await promises.unlink(join(testDir, 'main.i18n.json'));
+		const fromStaleCache = await resolveMessages(metadata);
+		await promises.unlink(join(userDataPath, 'languagepacks.json'));
+		const fromProduct = await resolveMessages(metadata);
+		assert.strictEqual(fromStaleCache.messagesFile, fromProduct.messagesFile);
+
+		assert.deepStrictEqual(fromUser.messages, ['Erste', 'Fallback']);
+		assert.deepStrictEqual(fromProduct.messages, ['Integriert', 'Fallback']);
+		assert.notStrictEqual(fromUser.messagesFile, fromProduct.messagesFile);
+	});
+
 	test('switches between server and server-web tables at the same commit', async () => {
 		const serverMetadata = await writeMetadata('server', [
 			['vs/workbench/api/common/extHostLogService', ['remote']]

@@ -25,7 +25,7 @@ CloudSolve 随桌面宿主加载，扩展 ID 为 `171h.cloudsolve`。构建读�
 
 扩展目录保留主题与图标、Markdown 编辑和预览（含公式和 Mermaid）、JSON/JSONC 校验与配置编辑，以及日志、差异和搜索结果显示。HTML、CSS、JavaScript、TypeScript 和 XML 保留语法定义，供 Markdown 和 VS Code API 测试使用。扩展开发宿主调试使用随产品声明的 JavaScript 调试器。
 
-显示语言通过命令面板的 `Configure Display Language` 安装或切换。语言包由扩展市场提供。API 测试扩展和远程测试解析器保留在源码树，供测试运行器使用。客户端宿主内置 GitHub 认证扩展，供扩展请求 GitHub 会话或作为自有认证的开发基础。默认聊天登录保持停用。
+发行版预装 `packages/vscode-loc` 中与宿主版本匹配的 14 个语言包。通过命令面板的 `Configure Display Language` 选择语言并重启，也可使用 `--locale=zh-cn`。这些内置语言可离线使用，用户安装的同语种语言包优先。普通开发构建会加载扩展清单，工作台源码沿用 VS Code 的英语开发模式。API 测试扩展和远程测试解析器保留在源码树，供测试运行器使用。客户端宿主内置 GitHub 认证扩展，供扩展请求 GitHub 会话或作为自有认证的开发基础。默认聊天登录保持停用。
 
 CloudSolve 和图标仓库都需要读取权限。修改子模块中的源码后，可在仓库根目录运行 `pnpm -C packages/vscode run gulp build-cloudsolve-extension` 重新打包，然后重载宿主。升级时检出目标提交，在父仓库提交 `packages/cloudsolve` 的 gitlink 变更。
 
@@ -64,7 +64,7 @@ pnpm build
 pnpm build:assets
 ```
 
-脚本将 VS Code、VSCodium 和 CloudSolve（含递归子模块）的受 Git 管理的文件暂存到 `build-output/vscodium`。暂存目录在构建时生成 CloudSolve 扩展。 `--prepare-only` 可以检查准备结果。 `--skip-source` 按平台、版本和提交复用已有目录。重新打包已有编译产物时用 `pnpm build:assets --skip-source --skip-build`。Windows 安装包需要 WiX Toolset 3 和 7-Zip，GitHub Actions 递归检出子模块。仓库 Secret `VSCODEMO_SUBMODULES_READ_TOKEN` 需要对 VSCodemo、CloudSolve 和其图标仓库有 Contents 读取权限。
+脚本将 VS Code、VSCodium、CloudSolve（含递归子模块）和 vscode-loc 的受 Git 管理的文件暂存到 `build-output/vscodium`。暂存目录在构建时生成 CloudSolve 扩展。 `--prepare-only` 可以检查准备结果。 `--skip-source` 按平台、版本和提交复用已有目录。重新打包已有编译产物时用 `pnpm build:assets --skip-source --skip-build`。Windows 安装包需要 WiX Toolset 3 和 7-Zip，GitHub Actions 递归检出子模块。仓库 Secret `VSCODEMO_SUBMODULES_READ_TOKEN` 需要对 VSCodemo、CloudSolve 和其图标仓库有 Contents 读取权限。
 
 产品配置位于 `packages/vscode/product.json`。构建前会按 `packages/vscode/resources/win32/windows-identity.lock.json` 校验 Windows 安装身份，许可证从仓库根目录复制到发行目录。产品默认关闭自动更新。PR 验证使用 Windows x64。`pnpm release` 推送发布 tag 后，由发行工作流生成以下资产。
 
@@ -79,7 +79,7 @@ pnpm build:assets
 
 ## 更新上游
 
-1. 从 `upstream.lock.json` 确定两份源码各自的旧版本，将对应上游的新旧版本下载到临时目录。
+1. 从 `upstream.lock.json` 确定两份源码及语言包的旧版本，将对应上游的新旧版本下载到临时目录。
 2. 在独立工作树核对上游改动，将更新合并到 `packages/vscode` 或 `packages/vscodium`。保留产品品牌、Ribbon、构建配置与兼容性逻辑，核对同一文件的新旧上游实现。
-3. 更新相应的 pnpm 锁文件，并将新版本、上游提交与仓库地址写入 `upstream.lock.json`。同步补充[发布记录](../changelog/index.md)。
+3. 检出与新宿主版本匹配的 vscode-loc 提交。更新相应的 pnpm 锁文件，并将新版本、上游提交与仓库地址写入 `upstream.lock.json`。同步补充[发布记录](../changelog/index.md)。
 4. 验证安装、开发宿主、Ribbon 测试和发行打包。将上游更新、对应兼容改动和锁文件归入可追溯的中文 Conventional Commits。

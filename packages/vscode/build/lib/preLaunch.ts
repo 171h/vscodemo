@@ -50,6 +50,8 @@ async function ensureCompiled() {
 async function main() {
 	await ensureNodeModules();
 	await getElectron();
+	const { buildBuiltinLanguagePacks } = await import('./builtinLanguagePacks.ts');
+	await buildBuiltinLanguagePacks();
 	await ensureCompiled();
 	if (!(await exists('extensions/cloudsolve/package.json'))) {
 		const { buildCloudsolveExtension } = await import('./cloudsolveExtension.ts');
