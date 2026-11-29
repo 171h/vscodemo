@@ -188,7 +188,7 @@ suite('Render Functions', () => {
 			category: mockCategory,
 			minimumVersion: '1.85',
 			renderADMX: (regKey: string) => [
-				`<policy name="TestPolicy" class="Both" displayName="$(string.TestPolicy)" key="Software\\Policies\\Microsoft\\${regKey}">`,
+				`<policy name="TestPolicy" class="Both" displayName="$(string.TestPolicy)" key="Software\\Policies\\VSCodemo\\${regKey}">`,
 				`	<enabledValue><decimal value="1" /></enabledValue>`,
 				`</policy>`
 			],
@@ -210,7 +210,7 @@ suite('Render Functions', () => {
 		test('should include policy namespaces with regKey', () => {
 			const result = renderADMX('TestApp', ['1.0'], [mockCategory], [mockPolicy]);
 
-			assert.ok(result.includes('<target prefix="TestApp" namespace="Microsoft.Policies.TestApp"'));
+			assert.ok(result.includes('<target prefix="TestApp" namespace="VSCodemo.Policies.TestApp"'));
 		});
 
 		test('should replace dots in versions with underscores', () => {
@@ -263,7 +263,7 @@ suite('Render Functions', () => {
 				category: mockCategory,
 				minimumVersion: '1.85',
 				renderADMX: (regKey: string) => [
-					`<policy name="TestPolicy2" class="Both" displayName="$(string.TestPolicy2)" key="Software\\Policies\\Microsoft\\${regKey}">`,
+					`<policy name="TestPolicy2" class="Both" displayName="$(string.TestPolicy2)" key="Software\\Policies\\VSCodemo\\${regKey}">`,
 					`	<enabledValue><string /></enabledValue>`,
 					`</policy>`
 				],
@@ -446,11 +446,10 @@ suite('Render Functions', () => {
 			assert.ok(result.includes('Translated Description'));
 		});
 
-		test('should include VS Code specific URLs', () => {
+		test('should include VSCodemo URLs', () => {
 			const result = renderProfileManifest('VS Code', 'com.microsoft.vscode', ['1.0'], [mockCategory], [mockPolicy]);
 
-			assert.ok(result.includes('https://code.visualstudio.com/'));
-			assert.ok(result.includes('https://code.visualstudio.com/docs/setup/enterprise'));
+			assert.equal(result.split('<string>https://github.com/171h/vscodemo</string>').length - 1, 2);
 		});
 
 		test('should include last modified date', () => {
@@ -562,13 +561,13 @@ suite('Render Functions', () => {
 			</dict>
 		</array>
 		<key>PayloadDescription</key>
-		<string>This profile manages VS Code. For more information see https://code.visualstudio.com/docs/setup/enterprise</string>
+		<string>This profile manages VS Code. For more information see https://github.com/171h/vscodemo</string>
 		<key>PayloadDisplayName</key>
 		<string>VS Code</string>
 		<key>PayloadIdentifier</key>
 		<string>com.microsoft.vscode</string>
 		<key>PayloadOrganization</key>
-		<string>Microsoft</string>
+		<string>VSCodemo</string>
 		<key>PayloadType</key>
 		<string>Configuration</string>
 		<key>PayloadUUID</key>
@@ -659,7 +658,7 @@ suite('Render Functions', () => {
 			assert.ok(result.profile.includes('<string>com.example.app.custom-uuid</string>'));
 		});
 
-		test('should include enterprise documentation link', () => {
+		test('should include the VSCodemo repository link', () => {
 			const product = {
 				nameLong: 'VS Code',
 				darwinBundleIdentifier: 'com.microsoft.vscode',
@@ -669,7 +668,7 @@ suite('Render Functions', () => {
 			};
 			const result = renderMacOSPolicy(product, [mockPolicy], []);
 
-			assert.ok(result.profile.includes('https://code.visualstudio.com/docs/setup/enterprise'));
+			assert.ok(result.profile.includes('https://github.com/171h/vscodemo'));
 		});
 
 		test('should set TargetDeviceType to 5', () => {
@@ -700,7 +699,7 @@ suite('Render Functions', () => {
 			category: mockCategory,
 			minimumVersion: '1.85',
 			renderADMX: (regKey: string) => [
-				`<policy name="TestPolicy" class="Both" displayName="$(string.TestPolicy)" key="Software\\Policies\\Microsoft\\${regKey}">`,
+				`<policy name="TestPolicy" class="Both" displayName="$(string.TestPolicy)" key="Software\\Policies\\VSCodemo\\${regKey}">`,
 				`	<enabledValue><decimal value="1" /></enabledValue>`,
 				`</policy>`
 			],
@@ -739,7 +738,7 @@ suite('Render Functions', () => {
 			const result = renderGP(product, [mockPolicy], []);
 
 			assert.ok(result.admx.includes('CustomRegKey'));
-			assert.ok(result.admx.includes('Software\\Policies\\Microsoft\\CustomRegKey'));
+			assert.ok(result.admx.includes('Software\\Policies\\VSCodemo\\CustomRegKey'));
 		});
 
 		test('should include en-us ADML by default', () => {
@@ -838,7 +837,7 @@ suite('Render Functions', () => {
 				...mockPolicy,
 				name: 'TestPolicy2',
 				renderADMX: (regKey: string) => [
-					`<policy name="TestPolicy2" class="Both" displayName="$(string.TestPolicy2)" key="Software\\Policies\\Microsoft\\${regKey}">`,
+					`<policy name="TestPolicy2" class="Both" displayName="$(string.TestPolicy2)" key="Software\\Policies\\VSCodemo\\${regKey}">`,
 					`	<enabledValue><decimal value="1" /></enabledValue>`,
 					`</policy>`
 				],
