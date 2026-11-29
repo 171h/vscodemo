@@ -914,6 +914,33 @@ suite('RibbonPart', () => {
 		}
 	});
 
+	test('keeps group dropdown icons the same size as full-height item icons', () => {
+		ribbonRegistry.setTabs([contribution({
+			groups: ['$(add)', './example.svg'].map((icon, index) => ({
+				id: `size-${index}`,
+				title: `Group ${index}`,
+				items: [{ command: `test.ribbon.size.${index}`, title: 'Full', size: 'full', icon }],
+			})),
+		})]);
+		fixture.style.width = '800px';
+		createPart();
+
+		const groups = fixture.querySelector<HTMLElement>('.ribbon-groups')!;
+		const viewport = fixture.querySelector<HTMLElement>('.ribbon-scroll-viewport')!;
+		const iconSize = (icon: Element) => {
+			const { width, height, fontSize } = mainWindow.getComputedStyle(icon);
+			return { width, height, fontSize };
+		};
+		const fullSizes = Array.from(groups.querySelectorAll('.ribbon-item-full .ribbon-item-icon'), iconSize);
+		assert.strictEqual(fullSizes.length, 2);
+		Object.defineProperty(viewport, 'clientWidth', { configurable: true, value: 160 });
+		Object.defineProperty(groups, 'scrollWidth', { configurable: true, get: () => 300 - groups.querySelectorAll('.ribbon-group.folded').length * 70 });
+		mainWindow.dispatchEvent(new mainWindow.Event('resize'));
+
+		const foldedSizes = Array.from(groups.querySelectorAll('.ribbon-group.folded .ribbon-group-dropdown-icon'), iconSize);
+		assert.deepStrictEqual(foldedSizes, fullSizes);
+	});
+
 	test('keeps a long single-dropdown title inside the ribbon row', () => {
 		fixture.style.width = '800px';
 		ribbonRegistry.setTabs([contribution({
