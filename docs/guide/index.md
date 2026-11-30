@@ -98,6 +98,8 @@ pnpm build:assets
 
 Linux 远程宿主和 Web 宿主按目标工具链校验兼容性。ARMHF、PPC64LE 和 s390x 发行包要求 glibc 2.31、GLIBCXX 3.4.28 或更高版本。RISC-V 64 要求 glibc 2.35、GLIBCXX 3.4.30 或更高版本。LoongArch 64 要求 glibc 2.38、GLIBCXX 3.4.30 或更高版本。
 
+Alpine ARM64 的原生依赖和随包分发的 Node.js 使用同一个 Alpine 3.23 构建镜像。
+
 ## 更新上游
 
 1. 从 `upstream.lock.json` 确定两份源码及语言包的旧版本，将对应上游的新旧版本下载到临时目录。

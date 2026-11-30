@@ -22,6 +22,20 @@ export VSCODE_SKIP_NODE_VERSION_CHECK=1
 VSCODE_HOST_MOUNT="$( pwd )"
 VSCODE_REMOTE_DEPENDENCIES_CONTAINER_NAME="vscodium/vscodium-linux-build-agent:alpine-${VSCODE_ARCH}"
 
+if [[ "${VSCODE_ARCH}" == "arm64" ]]; then
+  # 使用同一镜像内的 Node 与 libstdc++，避免旧 Alpine 容器缺少 Node 需要的符号。
+  NODE_VERSION=$(sed -n 's/^target="\([^"]*\)".*/\1/p' remote/.npmrc)
+  VSCODE_REMOTE_DEPENDENCIES_CONTAINER_NAME="vscodemo-reh:node-${NODE_VERSION}-alpine3.23-arm64"
+  sudo docker build --platform linux/arm64 --build-arg "NODE_VERSION=${NODE_VERSION}" --tag "${VSCODE_REMOTE_DEPENDENCIES_CONTAINER_NAME}" - <<'DOCKERFILE'
+ARG NODE_VERSION
+FROM node:${NODE_VERSION}-alpine3.23
+RUN apk add --no-cache g++ python3 make git bash curl perl pkgconfig libsecret-dev krb5-dev \
+    && npm install --global node-gyp@12.4.0
+DOCKERFILE
+  export VSCODE_REMOTE_NODE_BIN="/usr/local/bin"
+  export VSCODE_REH_ALPINE_NODE_IMAGE="${VSCODE_REMOTE_DEPENDENCIES_CONTAINER_NAME}"
+fi
+
 export VSCODE_HOST_MOUNT VSCODE_REMOTE_DEPENDENCIES_CONTAINER_NAME
 
 

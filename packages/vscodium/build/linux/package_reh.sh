@@ -99,6 +99,18 @@ export VSCODE_REMOTE_DEPENDENCIES_CONTAINER_NAME
 
 sed -i "s/^target=.*/target=\"${NODE_VERSION}\"/" remote/.npmrc
 
+if [[ "${VSCODE_ARCH}" == "s390x" ]]; then
+  # focal-devtoolset-s390x 自带的 Node 16 无法执行新版 node-gyp。
+  node_dir=".build/nodejs-container"
+  node_dist="node-v${NODE_VERSION}-linux-s390x"
+  node_url="https://nodejs.org/dist/v${NODE_VERSION}"
+  mkdir -p "${node_dir}/bin"
+  curl --fail --silent --show-error --location --retry 3 "${node_url}/${node_dist}.tar.xz" -o "${node_dir}/${node_dist}.tar.xz"
+  curl --fail --silent --show-error --location --retry 3 "${node_url}/SHASUMS256.txt" -o "${node_dir}/SHASUMS256.txt"
+  (cd "${node_dir}" && awk -v file="${node_dist}.tar.xz" '$2 == file' SHASUMS256.txt | sha256sum --check --strict)
+  tar -xJf "${node_dir}/${node_dist}.tar.xz" --strip-components=2 -C "${node_dir}/bin" "${node_dist}/bin/node"
+  export VSCODE_REMOTE_NODE_BIN="/root/vscode/${node_dir}/bin"
+fi
 
 
 if [[ -n "${USE_GNUPP2A}" ]]; then

@@ -73,7 +73,16 @@ async function pnpmInstallAsync(dir: string, opts?: child_process.SpawnOptions):
 		const nativeEnvironment = Object.keys(readNativeConfig(path.join(root, dir, '.npmrc')))
 			.flatMap(key => ['-e', key]);
 		const targetArch = process.env['npm_config_arch'] || process.arch;
-		const containerPnpm = prepareContainerPnpm(root, targetArch, process.env['VSCODE_PLATFORM'] === 'alpine');
+		const containerPnpm = prepareContainerPnpm(root, cwd, targetArch, process.env['VSCODE_PLATFORM'] === 'alpine');
+		const containerInstallArgs = installArgs(cwd);
+		if (containerPnpm.workspaceConfig) {
+			extraMounts.push('-v', `${containerPnpm.workspaceConfig}:${containerDir}/pnpm-workspace.yaml:ro`);
+			const ignoreWorkspace = containerInstallArgs.indexOf('--ignore-workspace');
+			if (ignoreWorkspace !== -1) {
+				containerInstallArgs.splice(ignoreWorkspace, 1);
+			}
+		}
+		const containerNodeBin = process.env['VSCODE_REMOTE_NODE_BIN'] ?? '/root/vscode/.build/nodejs-musl/usr/local/bin';
 		log(dir, `Installing dependencies inside container ${process.env['VSCODE_REMOTE_DEPENDENCIES_CONTAINER_NAME']}...`);
 
 		const emulateArchList = ['arm64', 'arm', 'ppc64', 'riscv64', 's390x', 'loong64'];
@@ -90,7 +99,7 @@ async function pnpmInstallAsync(dir: string, opts?: child_process.SpawnOptions):
 			'-e', `PNPM_CONFIG_ALLOW_BUILDS=${pnpmBuildEnv.PNPM_CONFIG_ALLOW_BUILDS}`,
 			'-w', containerDir,
 			process.env['VSCODE_REMOTE_DEPENDENCIES_CONTAINER_NAME'],
-			'sh', '-c', 'if [ -x /root/vscode/.build/nodejs-musl/usr/local/bin/node ]; then export PATH=/root/vscode/.build/nodejs-musl/usr/local/bin:$PATH; fi; exec "$@"', 'pnpm', ...containerPnpm, ...installArgs(cwd),
+			'sh', '-c', 'if [ -x "$1/node" ]; then export PATH="$1:$PATH"; fi; shift; exec "$@"', 'pnpm', containerNodeBin, ...containerPnpm.command, ...containerInstallArgs,
 		], syncOpts);
 		run('sudo', ['chown', '-R', `${userinfo.uid}:${userinfo.gid}`, `${path.resolve(root, dir)}`], syncOpts);
 	} else {

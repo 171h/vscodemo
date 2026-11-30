@@ -92,8 +92,9 @@ function extractAlpinefromDocker(nodeVersion: string, platform: string, arch: st
 		}
 	}
 
-	log(`Downloading node.js ${nodeVersion} ${platform} ${arch} from docker image ${imageName}`);
-	const contents = cp.execSync(`docker run --rm ${dockerPlatform} ${imageName}:${nodeVersion}-alpine /bin/sh -c 'cat \`which node\`'`, { maxBuffer: 200 * 1024 * 1024, encoding: 'buffer' });
+	const image = process.env['VSCODE_REH_ALPINE_NODE_IMAGE'] ?? `${imageName}:${nodeVersion}-alpine`;
+	log(`Downloading node.js ${nodeVersion} ${platform} ${arch} from docker image ${image}`);
+	const contents = cp.execFileSync('docker', ['run', '--rm', ...(dockerPlatform ? [dockerPlatform] : []), image, '/bin/sh', '-c', 'cat "$(command -v node)"'], { maxBuffer: 200 * 1024 * 1024, encoding: 'buffer' });
 	// eslint-disable-next-line local/code-no-dangerous-type-assertions
 	return es.readArray([new File({ path: 'node', contents, stat: { mode: parseInt('755', 8) } as fs.Stats })]);
 }
