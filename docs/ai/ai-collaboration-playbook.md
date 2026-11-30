@@ -27,7 +27,7 @@
 | 宿主源码、产品配置或上游升级 | 检查 `packages/vscode` 直接修改与上游基线，运行 `pnpm dev:install` 和适用的源码测试。按影响运行 `pnpm build` 或 `pnpm build:assets`，发行准备可用 `pnpm build:prepare` 验证 |
 | Ribbon 功能与贡献契约 | 运行受影响的上游测试，并在开发宿主验证扩展声明、命令触发和布局。交互变更按影响验证窗口宽度、浅色/深色/高对比度、键盘与焦点，以及弹层关闭后的资源释放 |
 
-按改动范围组合检查。纯文档改动适用文档检查。评审以当前 PR 的实际提交和标题、描述为准，核对适用的本地验证与 GitHub 检查。[持续集成](../guide/index.md#持续集成)列出各作业的触发条件与验证范围。汇总检查 `VSCodemo PR Gate` 要求所有适用的作业成功。PR 和合并队列必须通过平台产物矩阵与 Windows ARM64 原生冒烟测试，推送至 `main` 时无需重复打包。main 的[门禁规则集](../../.github/rulesets/main-pr-gate.json)要求通过检查。仓库管理员可在 GitHub PR 页面手动绕过该规则集。[分支保护规则集](../../.github/rulesets/main-pr-protection.json)要求解决评审会话并通过 PR 合入。平台打包依赖私有 CloudSolve 子模块，外部贡献经维护者审查后在本仓库分支运行。授权协作者手动触发的 [PR Build](https://github.com/171h/vscodemo/blob/main/.github/workflows/pr-build.yml) 使用 PR 提交执行 Windows x64 产物验证。`@magic-ci-bot build` 评论会触发该构建，获得授权后方可发送。发行平台与打包验证以[发行工作流](https://github.com/171h/vscodemo/blob/main/.github/workflows/release-vscode.yml)为准。
+按改动范围组合检查。纯文档改动适用文档检查。评审以当前 PR 的实际提交和标题、描述为准，核对适用的本地验证与 GitHub 检查。[持续集成](../guide/index.md#持续集成)列出各作业的触发条件与验证范围。汇总检查 `VSCodemo PR Gate` 要求所有适用的作业成功。PR 和合并队列会运行平台产物矩阵与 Windows ARM64 原生冒烟测试，推送至 `main` 时无需重复打包。有仓库写权限的用户可以直接向 `main` 快进推送。[分支保护规则集](../../.github/rulesets/main-protection.json)禁止非快进推送。[强制状态检查规则集](../../.github/rulesets/main-pr-gate.json)已停用，CI 仍会执行并报告检查结果。平台打包依赖私有 CloudSolve 子模块，外部贡献经维护者审查后在本仓库分支运行。授权协作者手动触发的 [PR Build](https://github.com/171h/vscodemo/blob/main/.github/workflows/pr-build.yml) 使用 PR 提交执行 Windows x64 产物验证。`@magic-ci-bot build` 评论会触发该构建，获得授权后方可发送。发行平台与打包验证以[发行工作流](https://github.com/171h/vscodemo/blob/main/.github/workflows/release-vscode.yml)为准。
 
 适用检查失败时列为必须修复。必需检查缺失、尚未完成或受环境限制时如实记录原因，并暂缓给出可合并结论。
 
