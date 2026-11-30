@@ -73,7 +73,7 @@ async function pnpmInstallAsync(dir: string, opts?: child_process.SpawnOptions):
 		const nativeEnvironment = Object.keys(readNativeConfig(path.join(root, dir, '.npmrc')))
 			.flatMap(key => ['-e', key]);
 		const targetArch = process.env['npm_config_arch'] || process.arch;
-		const containerPnpm = prepareContainerPnpm(root, cwd, targetArch, process.env['VSCODE_PLATFORM'] === 'alpine');
+		const containerPnpm = await prepareContainerPnpm(root, cwd, targetArch, process.env['VSCODE_PLATFORM'] === 'alpine');
 		const containerInstallArgs = installArgs(cwd);
 		if (containerPnpm.workspaceConfig) {
 			extraMounts.push('-v', `${containerPnpm.workspaceConfig}:${containerDir}/pnpm-workspace.yaml:ro`);

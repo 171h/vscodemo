@@ -7,7 +7,6 @@
 import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
-import { load } from 'js-yaml';
 
 export const pnpm = 'pnpm';
 export const nodeGyp = path.join(import.meta.dirname, 'gyp', 'node_modules', 'node-gyp', 'bin', 'node-gyp.js');
@@ -48,7 +47,7 @@ export function installDependencies(cwd: string, env = process.env, force = fals
 	});
 }
 
-export function prepareContainerPnpm(root: string, cwd: string, arch: string, alpine: boolean): { command: string[]; workspaceConfig?: string } {
+export async function prepareContainerPnpm(root: string, cwd: string, arch: string, alpine: boolean): Promise<{ command: string[]; workspaceConfig?: string }> {
 	const { packageManager } = JSON.parse(readFileSync(path.join(root, 'package.json'), 'utf8'));
 	const version = packageManager.split('@')[1];
 	// The pinned pnpm release has no native binaries for these architectures.
@@ -77,6 +76,7 @@ export function prepareContainerPnpm(root: string, cwd: string, arch: string, al
 	}
 
 	// pnpm 11 requires build policy in the workspace manifest. Mount a copy for the container install.
+	const { load } = await import('js-yaml');
 	const manifest = path.join(cwd, 'pnpm-workspace.yaml');
 	const settings = existsSync(manifest) ? load(readFileSync(manifest, 'utf8')) as object : { packages: [] };
 	const configDir = path.join(directory, 'workspace-config', path.relative(root, cwd));
