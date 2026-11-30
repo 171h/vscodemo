@@ -37,6 +37,8 @@ elif [[ "${VSCODE_ARCH}" == "arm64" ]]; then
   export VSCODE_SKIP_SYSROOT=1
   export USE_GNUPP2A=1
 elif [[ "${VSCODE_ARCH}" == "armhf" ]]; then
+  EXPECTED_GLIBC_VERSION="2.31"
+  GLIBCXX_VERSION="3.4.28"
   VSCODE_REMOTE_DEPENDENCIES_CONTAINER_NAME="vscodium/vscodium-linux-build-agent:focal-devtoolset-armhf"
   NODE_VERSION="24.20.0"
 
@@ -44,10 +46,14 @@ elif [[ "${VSCODE_ARCH}" == "armhf" ]]; then
   export VSCODE_NODEJS_TAG="v${NODE_VERSION}-armv7l"
   export VSCODE_NODEJS_NAME="node-v${NODE_VERSION}-linux-armv7l.tar.gz"
 elif [[ "${VSCODE_ARCH}" == "ppc64le" ]]; then
+  EXPECTED_GLIBC_VERSION="2.31"
+  GLIBCXX_VERSION="3.4.28"
   VSCODE_REMOTE_DEPENDENCIES_CONTAINER_NAME="vscodium/vscodium-linux-build-agent:focal-devtoolset-ppc64le"
   export VSCODE_SYSROOT_REPOSITORY='VSCodium/vscode-linux-build-agent'
   export VSCODE_SYSROOT_VERSION='20260706'
 elif [[ "${VSCODE_ARCH}" == "riscv64" ]]; then
+  EXPECTED_GLIBC_VERSION="2.35"
+  GLIBCXX_VERSION="3.4.30"
   VSCODE_REMOTE_DEPENDENCIES_CONTAINER_NAME="vscodium/vscodium-linux-build-agent:jammy-devtoolset-riscv64"
   NODE_VERSION="24.18.0"
 
@@ -56,11 +62,15 @@ elif [[ "${VSCODE_ARCH}" == "riscv64" ]]; then
   export VSCODE_NODEJS_TAG="v${NODE_VERSION}-riscv64.1"
   export VSCODE_NODEJS_NAME="node-v${NODE_VERSION}-linux-${VSCODE_ARCH}-local1.tar.gz"
 elif [[ "${VSCODE_ARCH}" == "loong64" ]]; then
+  EXPECTED_GLIBC_VERSION="2.38"
+  GLIBCXX_VERSION="3.4.30"
   VSCODE_REMOTE_DEPENDENCIES_CONTAINER_NAME="vscodium/vscodium-linux-build-agent:beige-devtoolset-loong64"
 
   export VSCODE_SKIP_SETUPENV=1
   export VSCODE_NODEJS_SITE='https://unofficial-builds.nodejs.org'
 elif [[ "${VSCODE_ARCH}" == "s390x" ]]; then
+  EXPECTED_GLIBC_VERSION="2.31"
+  GLIBCXX_VERSION="3.4.28"
   GLIBC_VERSION="2.28"
 
   VSCODE_REMOTE_DEPENDENCIES_CONTAINER_NAME="vscodium/vscodium-linux-build-agent:focal-devtoolset-s390x"
@@ -179,6 +189,8 @@ done
 node build/azure-pipelines/distro/mixin-npm.ts
 
 export VSCODE_NODE_GLIBC="-glibc-${GLIBC_VERSION}"
+export VSCODE_REH_MIN_GLIBC="${EXPECTED_GLIBC_VERSION}"
+export VSCODE_REH_MIN_GLIBCXX="${GLIBCXX_VERSION}"
 
 if [[ "${SHOULD_BUILD_REH}" != "no" ]]; then
   echo "Building REH"

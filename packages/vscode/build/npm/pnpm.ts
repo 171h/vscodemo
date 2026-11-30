@@ -5,7 +5,7 @@
 
 // 使用平铺的依赖目录，供 VS Code 和扩展的现有打包器归档。
 import { execFileSync } from 'node:child_process';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 
 export const pnpm = 'pnpm';
@@ -45,6 +45,33 @@ export function installDependencies(cwd: string, env = process.env, force = fals
 	execFileSync(pnpm, force ? [...args, '--force'] : args, {
 		cwd, env: { ...env, ...pnpmBuildEnv }, stdio: 'inherit', shell: process.platform === 'win32',
 	});
+}
+
+export function prepareContainerPnpm(root: string, arch: string, alpine: boolean): string[] {
+	const { packageManager } = JSON.parse(readFileSync(path.join(root, 'package.json'), 'utf8'));
+	const version = packageManager.split('@')[1];
+	// The pinned pnpm release has no native binaries for these architectures.
+	const useJavaScript = arch === 'arm' || arch === 'loong64';
+	const platform = `linux-${arch}${alpine ? '-musl' : ''}`;
+	const spec = useJavaScript ? 'pnpm@11.28.13' : `@pnpm/exe.${platform}@${version}`;
+	const relativeDir = `.build/remote-pnpm/${spec.replaceAll(/[^\w.-]/g, '-')}`;
+	const directory = path.join(root, relativeDir);
+	const entry = useJavaScript ? 'bin/pnpm.mjs' : 'pnpm';
+	if (!existsSync(path.join(directory, '.ready'))) {
+		mkdirSync(directory, { recursive: true });
+		const [archive] = JSON.parse(execFileSync('npm', ['pack', spec, '--ignore-scripts', '--json'], {
+			cwd: directory, encoding: 'utf8',
+		}));
+		const archivePath = path.join(directory, archive.filename);
+		try {
+			execFileSync('tar', ['-xzf', archivePath, '--strip-components=1', '-C', directory], { stdio: 'inherit' });
+			writeFileSync(path.join(directory, '.ready'), '');
+		} finally {
+			rmSync(archivePath, { force: true });
+		}
+	}
+	const containerEntry = `/root/vscode/${relativeDir}/${entry}`;
+	return useJavaScript ? ['node', containerEntry, '--config.pm-on-fail=ignore'] : [containerEntry];
 }
 
 export function readNativeConfig(file: string): NodeJS.ProcessEnv {

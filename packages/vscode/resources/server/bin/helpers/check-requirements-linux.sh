@@ -26,6 +26,7 @@ fi
 ARCH=$(uname -m)
 found_required_glibc=0
 found_required_glibcxx=0
+MIN_GLIBC_VERSION="@@MIN_GLIBC_VERSION@@"
 MIN_GLIBCXX_VERSION="3.4.25"
 
 # Extract the ID value from /etc/os-release
@@ -58,6 +59,9 @@ case $ARCH in
     loongarch64) LDCONFIG_ARCH="double-float";;
     s390x)   LDCONFIG_ARCH="64bit";;
 esac
+
+PACKAGED_GLIBCXX_VERSION="@@MIN_GLIBCXX_VERSION@@"
+MIN_GLIBCXX_VERSION="${PACKAGED_GLIBCXX_VERSION:-$MIN_GLIBCXX_VERSION}"
 
 if [ "$OS_ID" != "alpine" ]; then
     if [ -f /sbin/ldconfig ]; then
@@ -144,14 +148,14 @@ elif [ -z "$(ldd --version 2>&1 | grep 'musl libc')" ]; then
         libc_path_line=$(echo "$libc_path" | head -n1)
         libc_real_path=$(readlink -f "$libc_path_line")
         libc_version=$(cat "$libc_real_path" | sed -n 's/.*release version \([0-9]\+\.[0-9]\+\).*/\1/p')
-        if [ "$(printf '%s\n' "2.28" "$libc_version" | sort -V | head -n1)" = "2.28" ]; then
+        if [ -n "$libc_version" ] && [ "$(printf '%s\n' "$MIN_GLIBC_VERSION" "$libc_version" | sort -V | head -n1)" = "$MIN_GLIBC_VERSION" ]; then
             found_required_glibc=1
             break
         fi
 	    libc_path=$(echo "$libc_path" | tail -n +2)    # remove first line
     done
     if [ "$found_required_glibc" = "0" ]; then
-        echo "Warning: Missing GLIBC >= 2.28! from $libc_real_path"
+        echo "Warning: Missing GLIBC >= $MIN_GLIBC_VERSION! from $libc_real_path"
     fi
 else
     echo "Warning: musl detected, skipping GLIBC check"

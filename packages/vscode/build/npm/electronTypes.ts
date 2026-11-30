@@ -26,7 +26,7 @@ export async function ensureElectronTypes(): Promise<void> {
 		return;
 	}
 
-	const { electronVersion } = getElectronVersion();
+	const electronVersion = process.env['VSCODE_ELECTRON_TYPES_VERSION'] ?? getElectronVersion().electronVersion;
 	const url = `https://github.com/electron/electron/releases/download/v${electronVersion}/electron.d.ts`;
 	const contents = await download(url, { checksumSha256: expectedChecksum });
 

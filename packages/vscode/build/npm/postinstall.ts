@@ -12,7 +12,7 @@ import { root, stateFile, stateContentsFile, computeState, computeContents, isUp
 import { ensureElectronTypes } from './electronTypes.ts';
 import { finishCloudSandbox } from './cloudSandbox.ts';
 
-import { installArgs, nodeGyp, pnpm, pnpmBuildEnv, readNativeConfig } from './pnpm.ts';
+import { installArgs, nodeGyp, pnpm, pnpmBuildEnv, prepareContainerPnpm, readNativeConfig } from './pnpm.ts';
 const rootNpmrcConfigKeys = getNpmrcConfigKeys(path.join(root, '.npmrc'));
 
 function log(dir: string, message: string) {
@@ -72,10 +72,12 @@ async function pnpmInstallAsync(dir: string, opts?: child_process.SpawnOptions):
 		const extraMounts = process.env['VSCODE_NPMRC_PATH'] ? ['-v', `${process.env['VSCODE_NPMRC_PATH']}:/root/.npmrc:ro`] : [];
 		const nativeEnvironment = Object.keys(readNativeConfig(path.join(root, dir, '.npmrc')))
 			.flatMap(key => ['-e', key]);
+		const targetArch = process.env['npm_config_arch'] || process.arch;
+		const containerPnpm = prepareContainerPnpm(root, targetArch, process.env['VSCODE_PLATFORM'] === 'alpine');
 		log(dir, `Installing dependencies inside container ${process.env['VSCODE_REMOTE_DEPENDENCIES_CONTAINER_NAME']}...`);
 
 		const emulateArchList = ['arm64', 'arm', 'ppc64', 'riscv64', 's390x', 'loong64'];
-		if (process.env['DISABLE_QEMU'] !== 'true' && !!process.env['npm_config_arch'] && emulateArchList.includes(process.env['npm_config_arch'])) {
+		if (process.env['DISABLE_QEMU'] !== 'true' && targetArch !== process.arch && emulateArchList.includes(targetArch)) {
 			run('sudo', ['docker', 'run', '--rm', '--privileged', 'tonistiigi/binfmt:latest', '--install', 'all'], syncOpts);
 		}
 
@@ -88,7 +90,7 @@ async function pnpmInstallAsync(dir: string, opts?: child_process.SpawnOptions):
 			'-e', `PNPM_CONFIG_ALLOW_BUILDS=${pnpmBuildEnv.PNPM_CONFIG_ALLOW_BUILDS}`,
 			'-w', containerDir,
 			process.env['VSCODE_REMOTE_DEPENDENCIES_CONTAINER_NAME'],
-			'sh', '-c', 'if [ -x /root/vscode/.build/nodejs-musl/usr/local/bin/node ]; then export PATH=/root/vscode/.build/nodejs-musl/usr/local/bin:$PATH; fi; exec corepack pnpm@12.14.0 "$@"', 'pnpm', ...installArgs(cwd),
+			'sh', '-c', 'if [ -x /root/vscode/.build/nodejs-musl/usr/local/bin/node ]; then export PATH=/root/vscode/.build/nodejs-musl/usr/local/bin:$PATH; fi; exec "$@"', 'pnpm', ...containerPnpm, ...installArgs(cwd),
 		], syncOpts);
 		run('sudo', ['chown', '-R', `${userinfo.uid}:${userinfo.gid}`, `${path.resolve(root, dir)}`], syncOpts);
 	} else {

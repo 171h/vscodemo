@@ -465,6 +465,8 @@ function packageTask(type: string, platform: string, arch: string, sourceFolderN
 		if (platform === 'linux' || platform === 'alpine') {
 			result = es.merge(result,
 				gulp.src(`resources/server/bin/helpers/check-requirements-linux.sh`, { base: '.' })
+					.pipe(replace('@@MIN_GLIBC_VERSION@@', process.env['VSCODE_REH_MIN_GLIBC'] ?? '2.28'))
+					.pipe(replace('@@MIN_GLIBCXX_VERSION@@', process.env['VSCODE_REH_MIN_GLIBCXX'] ?? ''))
 					.pipe(rename(`bin/helpers/check-requirements.sh`))
 					.pipe(util.setExecutableBit())
 			);

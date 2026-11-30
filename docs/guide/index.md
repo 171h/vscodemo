@@ -96,6 +96,8 @@ pnpm build:assets
 
 发行任务还生成 x64、ARM64 的 AppImage 和源代码归档。发布前检查锁定版 VSCodium 的 60 个 GitHub Release 资产及 120 个校验文件。发行流程见[发布记录](../changelog/index.md)。
 
+Linux 远程宿主和 Web 宿主按目标工具链校验兼容性。ARMHF、PPC64LE 和 s390x 发行包要求 glibc 2.31、GLIBCXX 3.4.28 或更高版本。RISC-V 64 要求 glibc 2.35、GLIBCXX 3.4.30 或更高版本。LoongArch 64 要求 glibc 2.38、GLIBCXX 3.4.30 或更高版本。
+
 ## 更新上游
 
 1. 从 `upstream.lock.json` 确定两份源码及语言包的旧版本，将对应上游的新旧版本下载到临时目录。

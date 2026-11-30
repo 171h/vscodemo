@@ -70,6 +70,8 @@ if [[ -f "../build/linux/${VSCODE_ARCH}/electron.sh" ]]; then
   fi
 
   if [[ "${ELECTRON_VERSION}" != "${TARGET}" ]]; then
+    # 类型声明及其校验和仍来自源码锁定的官方 Electron。
+    export VSCODE_ELECTRON_TYPES_VERSION="${TARGET}"
     # Force version
     replace "s|target=\"${TARGET}\"|target=\"${ELECTRON_VERSION}\"|" .npmrc
 
