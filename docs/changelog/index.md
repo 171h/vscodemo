@@ -2,6 +2,8 @@
 
 `pnpm release` 会为每个发布 tag 自动生成一页 changelog，并把记录追加到下表。
 
+发布脚本中的命令失败时会显示退出码，并打印可复制到 Git Bash 重试的命令。分支推送成功后，如果 tag 推送失败，可直接重试打印的 tag 推送命令。
+
 ## 记录索引
 
 | 日期 | VS Code | VSCodium release | 冲突补丁数 | 记录 |

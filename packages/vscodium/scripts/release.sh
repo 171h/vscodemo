@@ -16,10 +16,38 @@
 # 推送 tag 后 GitHub Actions（release-vscode.yml）会触发构建，
 # 构建完成后自动将 changelog 文档内容写入 GitHub Release 页面。
 # =============================================================================
-set -euo pipefail
+set -Eeuo pipefail
 
-ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
-cd "$ROOT"
+report_failure() {
+  local status="$1"
+  shift
+  printf '\n[错误] 命令失败（退出码 %s）。在 Git Bash 中复制重试：\n' "$status" >&2
+  printf '  cd %q &&' "$PWD" >&2
+  printf ' %q' "$@" >&2
+  printf '\n' >&2
+}
+
+run() {
+  local status
+  if "$@"; then
+    return 0
+  else
+    status=$?
+  fi
+  report_failure "$status" "$@"
+  exit "$status"
+}
+
+run_node() {
+  local source
+  source="$(run cat)"
+  run env "$@" node -e "$source"
+}
+
+trap 'printf "[错误] 脚本第 %s 行（退出码 %s）：%s\n" "$LINENO" "$?" "$BASH_COMMAND" >&2' ERR
+
+SCRIPT_DIR="$(run dirname "${BASH_SOURCE[0]}")"
+run cd "$SCRIPT_DIR/../../.."
 
 if [[ "${1:-}" == --help || "${1:-}" == -h ]]; then
   echo "用法: pnpm release（交互式生成发布记录并创建发布 tag）"
@@ -49,7 +77,8 @@ echo ""
 read -r -p "请输入发布版本号 (如 0.1.0): " INPUT_TAG
 
 # 去掉首尾空白
-INPUT_TAG="$(echo "$INPUT_TAG" | xargs)"
+INPUT_TAG="${INPUT_TAG#"${INPUT_TAG%%[![:space:]]*}"}"
+INPUT_TAG="${INPUT_TAG%"${INPUT_TAG##*[![:space:]]}"}"
 
 if [[ -z "$INPUT_TAG" ]]; then
   error "版本号不能为空"
@@ -72,15 +101,16 @@ echo ""
 info "版本号: ${BOLD}${TAG}${NC} (${VERSION})"
 
 # --- 2. 获取当前分支和最新 commit ---
-CURRENT_BRANCH="$(git rev-parse --abbrev-ref HEAD)"
-CURRENT_COMMIT="$(git rev-parse HEAD)"
-COMMIT_DATE="$(git log -1 --format=%cI)"
+CURRENT_BRANCH="$(run git rev-parse --abbrev-ref HEAD)"
+CURRENT_COMMIT="$(run git rev-parse HEAD)"
+CHANGELOG_DATE="$(run git log -1 --format=%cs)"
 
 info "当前分支: ${CURRENT_BRANCH}"
 info "当前 commit: ${CURRENT_COMMIT:0:8}"
 
 # 检查是否有未提交的更改
-if [ -n "$(git status --porcelain)" ]; then
+WORKTREE_STATUS="$(run git status --porcelain)"
+if [ -n "$WORKTREE_STATUS" ]; then
   warn "工作目录存在未提交的更改，建议先提交再发布"
   echo ""
   read -r -p "是否继续？(y/N): " DIRTY_CONFIRM
@@ -96,17 +126,23 @@ REMOTE_CONFLICT=false
 EXISTING_TAG_COMMIT=""
 
 # 检查本地 tag
-if git rev-parse "$TAG" >/dev/null 2>&1; then
+if git show-ref --verify --quiet "refs/tags/$TAG"; then
   LOCAL_CONFLICT=true
-  EXISTING_TAG_COMMIT="$(git rev-parse "$TAG")"
+  EXISTING_TAG_COMMIT="$(run git rev-parse "refs/tags/$TAG^{commit}")"
   warn "本地已存在 tag: ${TAG} (指向 ${EXISTING_TAG_COMMIT:0:8})"
+else
+  status=$?
+  if [[ "$status" -ne 1 ]]; then
+    report_failure "$status" git show-ref --verify --quiet "refs/tags/$TAG"
+    exit "$status"
+  fi
 fi
 
 # 检查远程 tag
-REMOTE_TAG_INFO="$(git ls-remote --tags origin "$TAG" 2>/dev/null || true)"
+REMOTE_TAG_INFO="$(run git ls-remote --refs --tags origin "refs/tags/$TAG")"
 if [ -n "$REMOTE_TAG_INFO" ]; then
   REMOTE_CONFLICT=true
-  REMOTE_TAG_COMMIT="$(echo "$REMOTE_TAG_INFO" | awk '{print $1}')"
+  REMOTE_TAG_COMMIT="${REMOTE_TAG_INFO%%$'\t'*}"
   warn "远程已存在 tag: ${TAG} (指向 ${REMOTE_TAG_COMMIT:0:8})"
 fi
 
@@ -139,7 +175,7 @@ echo ""
 # 删除本地旧 tag（如果存在），避免后续计算 changelog 范围时命中待覆盖 tag
 if $LOCAL_CONFLICT; then
   info "删除本地旧 tag: ${TAG}..."
-  git tag -d "$TAG"
+  run git tag -d "$TAG"
 fi
 
 # --- 5. 生成 changelog 文档 ---
@@ -147,7 +183,11 @@ CHANGELOG_DIR="docs/changelog"
 CHANGELOG_FILE="${CHANGELOG_DIR}/${TAG}.md"
 
 # 查找上一个 tag 作为 changelog 范围
-PREV_TAG="$(git describe --tags --abbrev=0 HEAD 2>/dev/null || true)"
+PREV_TAG=""
+REACHABLE_TAGS="$(run git tag --merged HEAD)"
+if [[ -n "$REACHABLE_TAGS" ]]; then
+  PREV_TAG="$(run git describe --tags --abbrev=0 HEAD)"
+fi
 
 info "生成版本日志: ${CHANGELOG_FILE}"
 
@@ -161,20 +201,23 @@ else
 fi
 
 # 获取提交列表（去重，按 conventional commit 分类）
-COMMITS_RAW="$(git log "${LOG_RANGE}" --no-merges --format='%s' 2>/dev/null || true)"
+COMMITS_RAW="$(run git log "${LOG_RANGE}" --no-merges --format='%s')"
+VSCODE_UPSTREAM="$(run node -p "require('./upstream.lock.json').vscode.tag")"
+VSCODIUM_RELEASE="$(run node -p "require('./upstream.lock.json').vscodium.release")"
 
 # 生成 changelog markdown 内容
-cat > "$CHANGELOG_FILE" <<CHANGELOG_EOF
+CHANGELOG_HEADER="$(run cat <<CHANGELOG_EOF
 # ${TAG} 版本发布
 
-- **日期**: $(date -d "$COMMIT_DATE" +%Y-%m-%d 2>/dev/null || echo "$COMMIT_DATE")
+- **日期**: ${CHANGELOG_DATE}
 - **commit**: ${CURRENT_COMMIT}
-- **VS Code 上游**: $(node -p "require('./upstream.lock.json').vscode.tag")
-- **VSCodium release**: $(node -p "require('./upstream.lock.json').vscodium.release")
+- **VS Code 上游**: ${VSCODE_UPSTREAM}
+- **VSCodium release**: ${VSCODIUM_RELEASE}
 
 ## 变更摘要
 
 CHANGELOG_EOF
+)"
 
 # 统计各类提交
 FEAT_COUNT=0
@@ -231,21 +274,19 @@ write_section() {
   local title="$1"
   local items="$2"
   if [ -n "$items" ]; then
-    echo "### ${title}" >> "$CHANGELOG_FILE"
-    echo "" >> "$CHANGELOG_FILE"
-    echo "$items" >> "$CHANGELOG_FILE"
+    printf '### %s\n\n%s\n' "$title" "$items"
   fi
 }
 
-write_section "✨ 新功能 (feat)" "$FEAT_ITEMS"
-write_section "🐛 缺陷修复 (fix)" "$FIX_ITEMS"
-write_section "🔨 构建与依赖 (build)" "$BUILD_ITEMS"
-write_section "📝 文档 (docs)" "$DOCS_ITEMS"
-write_section "♻️ 重构 (refactor)" "$REFACTOR_ITEMS"
-write_section "🔧 杂项 (chore)" "$CHORE_ITEMS"
+CHANGELOG_CONTENT="$(
+  printf '%s\n\n' "$CHANGELOG_HEADER"
+  write_section "✨ 新功能 (feat)" "$FEAT_ITEMS"
+  write_section "🐛 缺陷修复 (fix)" "$FIX_ITEMS"
+  write_section "🔨 构建与依赖 (build)" "$BUILD_ITEMS"
+  write_section "📝 文档 (docs)" "$DOCS_ITEMS"
+  write_section "♻️ 重构 (refactor)" "$REFACTOR_ITEMS"
+  write_section "🔧 杂项 (chore)" "$CHORE_ITEMS"
 
-# 添加统计摘要
-{
   echo ""
   echo "## 统计"
   echo ""
@@ -257,9 +298,15 @@ write_section "🔧 杂项 (chore)" "$CHORE_ITEMS"
   echo "| 📝 docs | ${DOCS_COUNT} |"
   echo "| ♻️ refactor | ${REFACTOR_COUNT} |"
   echo "| 🔧 chore | ${CHORE_COUNT} |"
-} >> "$CHANGELOG_FILE"
-
-ok "版本日志已生成: ${CHANGELOG_FILE}"
+)"
+if printf '%s\n' "$CHANGELOG_CONTENT" > "$CHANGELOG_FILE"; then
+  ok "版本日志已生成: ${CHANGELOG_FILE}"
+else
+  status=$?
+  printf '\n[错误] 命令失败（退出码 %s）。在 Git Bash 中复制重试：\n' "$status" >&2
+  printf '  cd %q && printf %q %q > %q\n' "$PWD" '%s\n' "$CHANGELOG_CONTENT" "$CHANGELOG_FILE" >&2
+  exit "$status"
+fi
 
 # --- 6. 更新 changelog 索引 ---
 CHANGELOG_INDEX="${CHANGELOG_DIR}/index.md"
@@ -267,11 +314,11 @@ CHANGELOG_INDEX="${CHANGELOG_DIR}/index.md"
 info "更新 changelog 索引..."
 
 # 在索引表末尾插入新行
-INDEX_ENTRY="| $(date -d "$COMMIT_DATE" +%Y-%m-%d 2>/dev/null || echo "$COMMIT_DATE") | $(node -p "require('./upstream.lock.json').vscode.tag") | $(node -p "require('./upstream.lock.json').vscodium.release") | — | [${TAG}](./${TAG}.md) |"
+INDEX_ENTRY="| ${CHANGELOG_DATE} | ${VSCODE_UPSTREAM} | ${VSCODIUM_RELEASE} | — | [${TAG}](./${TAG}.md) |"
 
 # 在 "记录索引" 表格末尾插入，避免命中后续模板代码块中的表格
-CHANGELOG_INDEX="$CHANGELOG_INDEX" INDEX_ENTRY="$INDEX_ENTRY" node - <<'NODE'
-const fs = require('fs');
+run_node "CHANGELOG_INDEX=$CHANGELOG_INDEX" "INDEX_ENTRY=$INDEX_ENTRY" <<'NODE'
+const fs = require('node:fs');
 const indexPath = process.env.CHANGELOG_INDEX;
 const entry = process.env.INDEX_ENTRY;
 const lines = fs.readFileSync(indexPath, 'utf8').split(/\r?\n/);
@@ -311,12 +358,10 @@ console.log(`  changelog 记录索引已更新: ${entry}`);
 NODE
 
 # 使用 node 更新 vitepress 侧边栏配置
-CHANGELOG_DATE="$(date -d "$COMMIT_DATE" +%Y-%m-%d 2>/dev/null || echo "$COMMIT_DATE")"
 VITEPRESS_CONFIG="docs/.vitepress/config.mts"
 
-TAG="$TAG" CHANGELOG_DATE="$CHANGELOG_DATE" VITEPRESS_CONFIG="$VITEPRESS_CONFIG" \
-node - <<'NODE'
-const fs = require('fs');
+run_node "TAG=$TAG" "CHANGELOG_DATE=$CHANGELOG_DATE" "VITEPRESS_CONFIG=$VITEPRESS_CONFIG" <<'NODE'
+const fs = require('node:fs');
 const tag = process.env.TAG;
 const date = process.env.CHANGELOG_DATE;
 const configPath = process.env.VITEPRESS_CONFIG;
@@ -348,24 +393,29 @@ ok "changelog 索引已更新"
 echo ""
 info "提交 changelog..."
 
-git add "$CHANGELOG_FILE" "$CHANGELOG_INDEX" "$VITEPRESS_CONFIG"
+run git add "$CHANGELOG_FILE" "$CHANGELOG_INDEX" "$VITEPRESS_CONFIG"
 if git diff --cached --quiet; then
   warn "changelog 无新增变更，跳过提交"
 else
-  git commit -m "docs(changelog): 添加 ${TAG} 版本发布日志"
+  status=$?
+  if [[ "$status" -ne 1 ]]; then
+    report_failure "$status" git diff --cached --quiet
+    exit "$status"
+  fi
+  run git commit -m "docs(changelog): 添加 ${TAG} 版本发布日志"
 fi
 
 # --- 8. 创建/更新 tag ---
-CURRENT_COMMIT="$(git rev-parse HEAD)"
-COMMIT_DATE="$(git log -1 --format=%cI)"
+CURRENT_COMMIT="$(run git rev-parse HEAD)"
+COMMIT_DATE="$(run git log -1 --format=%cI)"
 
 info "创建 tag: ${TAG} → ${CURRENT_COMMIT:0:8}..."
 
 # 创建带注释的 tag
-git tag -a "$TAG" -m "Release ${TAG}
+run git tag -a "$TAG" -m "Release ${TAG}
 
-- VS Code upstream: $(node -p "require('./upstream.lock.json').vscode.tag")
-- VSCodium release: $(node -p "require('./upstream.lock.json').vscodium.release")
+- VS Code upstream: ${VSCODE_UPSTREAM}
+- VSCodium release: ${VSCODIUM_RELEASE}
 - Build commit: ${CURRENT_COMMIT}
 - Build date: ${COMMIT_DATE}
 "
@@ -389,17 +439,17 @@ fi
 
 # 推送分支
 info "推送分支 ${CURRENT_BRANCH}..."
-git push origin "$CURRENT_BRANCH"
+run git push origin "$CURRENT_BRANCH"
 
 # 推送 tag（强制覆盖远程旧 tag，如果确认过）
-PUSH_FLAGS=""
+TAG_REF="refs/tags/${TAG}"
 if $REMOTE_CONFLICT; then
-  PUSH_FLAGS="--force"
   info "强制推送 tag ${TAG}..."
+  run git push origin "--force-with-lease=${TAG_REF}:${REMOTE_TAG_COMMIT}" "${TAG_REF}:${TAG_REF}"
 else
   info "推送 tag ${TAG}..."
+  run git push origin "${TAG_REF}:${TAG_REF}"
 fi
-git push origin "$TAG" $PUSH_FLAGS
 
 echo ""
 echo -e "${GREEN}╔══════════════════════════════════════════╗${NC}"
