@@ -1,0 +1,22 @@
+﻿VSCodemo · CloudSolve 建筑施工安全计算
+
+软件提供方：商丘构智方程科技有限公司
+
+软件用途
+VSCodemo 内置 CloudSolve，可辅助建筑施工方案中的模板面板安全验算。以楼板、梁底或梁侧模板为例，可录入面板材料、厚度、支承条件和施工荷载，按所选模块进行抗弯强度及挠度验算。安装后可打开 .vsys 工程文件，编辑计算参数、查看验算结果并导出计算书。
+
+使用前请复核
+计算结果取决于输入数据、计算模型及其适用条件。采用结果前，请核对图纸、现场工况、材料性能、荷载组合、计量单位及适用的项目规范。请由具备相应专业能力的工程人员复核计算书和现场条件。材料、支承布置或施工荷载变化后，请重新验算。单项面板验算通过仅覆盖所计算工况，整体模板支撑体系、连接节点及现场验收仍需按项目要求另行核查。
+
+软件授权
+VSCodemo 为商用软件，授权范围以商丘构智方程科技有限公司提供的适用授权约定为准。随附第三方组件的许可见安装目录中的 ThirdPartyNotices.txt。
+
+VSCodemo · CloudSolve Construction Safety Calculations
+
+Published by 商丘构智方程科技有限公司.
+
+CloudSolve is included in VSCodemo. It assists with construction formwork panel checks, including bending strength and deflection for supported slab and beam formwork models. Open a .vsys project to enter material, thickness, support and load data, review the results and export a calculation report.
+
+Before relying on a result, verify the drawings, site conditions, materials, load combinations, units and applicable project standards. Have a qualified engineering professional review the calculation report and site conditions. Recalculate when materials, supports or loads change. A passing panel check covers the modeled conditions. Verify the overall support system, connections and site acceptance requirements separately.
+
+VSCodemo is commercial software. Use is subject to the applicable license terms from the publisher. See ThirdPartyNotices.txt in the installation directory for bundled third-party license terms.

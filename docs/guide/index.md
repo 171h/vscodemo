@@ -47,7 +47,7 @@ GitHub 认证扩展源码位于 `packages/vscode/extensions/github-authenticatio
 | 编译与检查 | `pnpm dev:compile`、`pnpm dev:build-fast`、`pnpm dev:build-extensions`、`pnpm dev:transpile`、`pnpm dev:typecheck`、`pnpm dev:compile-web` |
 | 构建工具 | `pnpm dev:electron`、`pnpm dev:gulp <任务>` |
 | 构建 | `pnpm build`、`pnpm build:prepare`、`pnpm build:assets` |
-| 测试 | `pnpm test`、`pnpm test:node`、`pnpm test:browser`、`pnpm test:browser-no-install`、`pnpm test:extension`、`pnpm test:build-scripts`、`pnpm test:smoke` |
+| 测试 | `pnpm test`、`pnpm test:installer`、`pnpm test:node`、`pnpm test:browser`、`pnpm test:browser-no-install`、`pnpm test:extension`、`pnpm test:build-scripts`、`pnpm test:smoke` |
 | 静态检查 | `pnpm check:eslint`、`pnpm check:stylelint`、`pnpm check:hygiene` |
 | 发布 | `pnpm release` |
 | 文档 | `pnpm docs:dev`、`pnpm docs:build`、`pnpm docs:preview` |
@@ -57,6 +57,8 @@ GitHub 认证扩展源码位于 `packages/vscode/extensions/github-authenticatio
 ## 测试
 
 `pnpm test` 运行仓库构建工具测试，`pnpm docs:build` 验证文档。编译宿主后，在 `packages/vscode` 使用 `scripts/test.sh` 或 `scripts\test.bat` 运行 Electron 测试。可用 `--runGlob '**/test/browser/parts/ribbon/*.test.js'` 选择 Ribbon 浏览器用例。开发宿主中的人工验证见[实现记录](../implementation/index.md)。
+
+在 Windows 上，生成安装包后运行 `pnpm test:installer`，即可打开安装向导并手动检查各页面。命令从本工作树的发行目录和 Inno Setup 构建目录中查找与当前 Node.js 架构匹配的安装包，优先选择当前用户安装包。也可以指定其他位置的安装包，例如 `pnpm test:installer "D:/安装包/VSCodemoSetup-x64.exe"`。命令会等待向导关闭，并显示非零退出码。
 
 ## 持续集成
 
@@ -93,6 +95,8 @@ pnpm build:assets
 | macOS | x64、ARM64 桌面、CLI 和远程宿主 |
 | Linux | x64、ARM64、PPC64LE、RISC-V 64 和 LoongArch 64 桌面；另有 ARMHF 和 s390x 远程宿主 |
 | Alpine | x64、ARM64 远程宿主和 Web 宿主 |
+
+Windows EXE 安装器在「选择目标位置」页提供当前用户和所有用户两种范围。选择范围时路径框会立即更新。单击「下一步」后，安装器按所选范围重新打开该页，为所有用户安装需要管理员权限。自动部署可用 `/CURRENTUSER` 或 `/ALLUSERS` 指定范围。「选择附加任务」页将文件类型复选框横向排列，宽度不足时换行。当前支持 CloudSolve 工程文件 `.vsys` 和 Markdown 文件 `.md`。添加文件类型时，编辑 `packages/vscode/build/win32/file-associations/types.iss`，每行指定任务 ID、扩展名、类型名称和图标。静默安装可通过 `/TASKS="associatewithfiles\ext_vsys"` 仅选中该类型，或通过 `/TASKS="*associatewithfiles"` 选中全部支持类型。
 
 发行任务还生成 x64、ARM64 的 AppImage 和源代码归档。发布前检查锁定版 VSCodium 的 60 个 GitHub Release 资产及 120 个校验文件。发行流程见[发布记录](../changelog/index.md)。
 

@@ -129,7 +129,7 @@ LicenseAccepted=我同意(&A)
 LicenseNotAccepted=我不同意(&D)
 
 ; *** "Information" wizard pages
-WizardInfoBefore=訊息
+WizardInfoBefore=安裝前須知
 InfoBeforeLabel=在繼續安裝之前請閱讀以下重要資訊。
 InfoBeforeClickLabel=當您準備好繼續安裝，請按 [下一步]。
 WizardInfoAfter=訊息

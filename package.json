@@ -24,6 +24,7 @@
     "build:prepare": "pnpm --filter @vscodemo/vscodium run build:prepare",
     "build:assets": "pnpm --filter @vscodemo/vscodium run build:assets",
     "test": "pnpm --filter @vscodemo/vscodium run test",
+    "test:installer": "node packages/vscodium/scripts/test-installer.mjs",
     "test:node": "pnpm --filter code-oss-dev run test-node",
     "test:browser": "pnpm --filter code-oss-dev run test-browser",
     "test:browser-no-install": "pnpm --filter code-oss-dev run test-browser-no-install",
