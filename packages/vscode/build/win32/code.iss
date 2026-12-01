@@ -1,8 +1,8 @@
 [Setup]
 LicenseFile={#RepoDir}\build\win32\setup-license.txt
-AppId={#AppId}
+AppId={code:GetInstallAppId}
 AppName={#NameLong}
-AppVerName={#NameVersion}
+AppVerName={code:GetInstallNameVersion}
 AppPublisher={#PublisherName}
 AppPublisherURL={#PublisherUrl}
 AppSupportURL={#SupportUrl}
@@ -14,7 +14,7 @@ OutputBaseFilename=VSCodeSetup
 Compression=lzma
 SolidCompression=yes
 AppMutex={code:GetAppMutex}
-SetupMutex={code:GetSetupMutex}
+SetupMutex={code:GetUpdateMutex}
 WizardImageFile="{#RepoDir}\resources\win32\inno-big-100.bmp,{#RepoDir}\resources\win32\inno-big-125.bmp,{#RepoDir}\resources\win32\inno-big-150.bmp,{#RepoDir}\resources\win32\inno-big-175.bmp,{#RepoDir}\resources\win32\inno-big-200.bmp,{#RepoDir}\resources\win32\inno-big-225.bmp,{#RepoDir}\resources\win32\inno-big-250.bmp"
 WizardSmallImageFile="{#RepoDir}\resources\win32\inno-small-100.bmp,{#RepoDir}\resources\win32\inno-small-125.bmp,{#RepoDir}\resources\win32\inno-small-150.bmp,{#RepoDir}\resources\win32\inno-small-175.bmp,{#RepoDir}\resources\win32\inno-small-200.bmp,{#RepoDir}\resources\win32\inno-small-225.bmp,{#RepoDir}\resources\win32\inno-small-250.bmp"
 SetupIconFile={#RepoDir}\resources\win32\code.ico
@@ -26,6 +26,7 @@ SourceDir={#SourceDir}
 AppVersion={#Version}
 VersionInfoVersion={#RawVersion}
 ShowLanguageDialog=auto
+UsePreviousLanguage=no
 ArchitecturesAllowed={#ArchitecturesAllowed}
 ArchitecturesInstallIn64BitMode={#ArchitecturesInstallIn64BitMode}
 ShowTasksTreeLines=yes
@@ -40,11 +41,11 @@ CloseApplications=force
 SignTool=esrp
 #endif
 
+DefaultDirName={autopf}\{#DirName}
+DisableDirPage=no
+PrivilegesRequiredOverridesAllowed=commandline
 #if "user" == InstallTarget
-DefaultDirName={userpf}\{#DirName}
 PrivilegesRequired=lowest
-#else
-DefaultDirName={pf}\{#DirName}
 #endif
 
 [Languages]
@@ -107,7 +108,8 @@ Source: "policies\*"; DestDir: "{code:GetDestDir}\{#VersionedResourcesFolder}\po
 Source: "bin\{#TunnelApplicationName}.exe"; DestDir: "{code:GetDestDir}\bin"; DestName: "{code:GetBinDirTunnelApplicationFilename}"; Flags: ignoreversion skipifsourcedoesntexist
 Source: "bin\{#ApplicationName}.cmd"; DestDir: "{code:GetDestDir}\bin"; DestName: "{code:GetBinDirApplicationCmdFilename}"; Flags: ignoreversion
 Source: "bin\{#ApplicationName}"; DestDir: "{code:GetDestDir}\bin"; DestName: "{code:GetBinDirApplicationFilename}"; Flags: ignoreversion
-Source: "{#ProductJsonPath}"; DestDir: "{code:GetDestDir}\{#VersionedResourcesFolder}\resources\app"; Flags: ignoreversion
+Source: "{#UserProductJsonPath}"; DestDir: "{code:GetDestDir}\{#VersionedResourcesFolder}\resources\app"; DestName: "product.json"; Flags: ignoreversion; Check: not IsAdminInstallMode
+Source: "{#SystemProductJsonPath}"; DestDir: "{code:GetDestDir}\{#VersionedResourcesFolder}\resources\app"; DestName: "product.json"; Flags: ignoreversion; Check: IsAdminInstallMode
 
 [Icons]
 Name: "{group}\{#NameLong}"; Filename: "{app}\{#ExeBasename}.exe"; AppUserModelID: "{#AppUserId}"; Check: ShouldUpdateShortcut(ExpandConstant('{group}\{#NameLong}.lnk'))
@@ -119,50 +121,33 @@ Filename: "{app}\{#ExeBasename}.exe"; Parameters: "{code:GetRelaunchArgs}"; Desc
 Filename: "{app}\{#ExeBasename}.exe"; Description: "{cm:LaunchProgram,{#NameLong}}"; Flags: nowait postinstall; Check: WizardNotSilent
 
 [Registry]
-#if "user" == InstallTarget
-#define SoftwareClassesRootKey "HKCU"
-#else
-#define SoftwareClassesRootKey "HKLM"
-#endif
-
 #include "file-associations.iss"
 
-Root: {#SoftwareClassesRootKey}; Subkey: "Software\Classes\{#RegValueName}SourceFile"; ValueType: string; ValueName: ""; ValueData: "{cm:SourceFile,{#NameLong}}"; Flags: uninsdeletekey
-Root: {#SoftwareClassesRootKey}; Subkey: "Software\Classes\{#RegValueName}SourceFile\DefaultIcon"; ValueType: string; ValueName: ""; ValueData: "{app}\{#VersionedResourcesFolder}\resources\app\resources\win32\default.ico"
-Root: {#SoftwareClassesRootKey}; Subkey: "Software\Classes\{#RegValueName}SourceFile\shell\open"; ValueType: string; ValueName: ""; ValueData: """{app}\{#ExeBasename}.exe"""
-Root: {#SoftwareClassesRootKey}; Subkey: "Software\Classes\{#RegValueName}SourceFile\shell\open\command"; ValueType: string; ValueName: ""; ValueData: """{app}\{#ExeBasename}.exe"" ""%1"""
+Root: HKA; Subkey: "Software\Classes\{#RegValueName}SourceFile"; ValueType: string; ValueName: ""; ValueData: "{cm:SourceFile,{#NameLong}}"; Flags: uninsdeletekey
+Root: HKA; Subkey: "Software\Classes\{#RegValueName}SourceFile\DefaultIcon"; ValueType: string; ValueName: ""; ValueData: "{app}\{#VersionedResourcesFolder}\resources\app\resources\win32\default.ico"
+Root: HKA; Subkey: "Software\Classes\{#RegValueName}SourceFile\shell\open"; ValueType: string; ValueName: ""; ValueData: """{app}\{#ExeBasename}.exe"""
+Root: HKA; Subkey: "Software\Classes\{#RegValueName}SourceFile\shell\open\command"; ValueType: string; ValueName: ""; ValueData: """{app}\{#ExeBasename}.exe"" ""%1"""
 
-Root: {#SoftwareClassesRootKey}; Subkey: "Software\Classes\Applications\{#ExeBasename}.exe"; ValueType: none; ValueName: ""; Flags: uninsdeletekey
-Root: {#SoftwareClassesRootKey}; Subkey: "Software\Classes\Applications\{#ExeBasename}.exe\DefaultIcon"; ValueType: string; ValueName: ""; ValueData: "{app}\{#VersionedResourcesFolder}\resources\app\resources\win32\default.ico"
-Root: {#SoftwareClassesRootKey}; Subkey: "Software\Classes\Applications\{#ExeBasename}.exe\shell\open"; ValueType: string; ValueName: "Icon"; ValueData: """{app}\{#ExeBasename}.exe"""
-Root: {#SoftwareClassesRootKey}; Subkey: "Software\Classes\Applications\{#ExeBasename}.exe\shell\open\command"; ValueType: string; ValueName: ""; ValueData: """{app}\{#ExeBasename}.exe"" ""%1"""
+Root: HKA; Subkey: "Software\Classes\Applications\{#ExeBasename}.exe"; ValueType: none; ValueName: ""; Flags: uninsdeletekey
+Root: HKA; Subkey: "Software\Classes\Applications\{#ExeBasename}.exe\DefaultIcon"; ValueType: string; ValueName: ""; ValueData: "{app}\{#VersionedResourcesFolder}\resources\app\resources\win32\default.ico"
+Root: HKA; Subkey: "Software\Classes\Applications\{#ExeBasename}.exe\shell\open"; ValueType: string; ValueName: "Icon"; ValueData: """{app}\{#ExeBasename}.exe"""
+Root: HKA; Subkey: "Software\Classes\Applications\{#ExeBasename}.exe\shell\open\command"; ValueType: string; ValueName: ""; ValueData: """{app}\{#ExeBasename}.exe"" ""%1"""
 
-
-; Environment
-#if "user" == InstallTarget
-#define EnvironmentRootKey "HKCU"
-#define EnvironmentKey "Environment"
-#define Uninstall64RootKey "HKCU64"
-#define Uninstall32RootKey "HKCU32"
-#else
-#define EnvironmentRootKey "HKLM"
-#define EnvironmentKey "System\CurrentControlSet\Control\Session Manager\Environment"
-#define Uninstall64RootKey "HKLM64"
-#define Uninstall32RootKey "HKLM32"
-#endif
 
 ; App Paths - allows running code from Explorer address bar
-Root: {#EnvironmentRootKey}; Subkey: "Software\Microsoft\Windows\CurrentVersion\App Paths\{#ApplicationName}.exe"; ValueType: string; ValueName: ""; ValueData: "{app}\{#ExeBasename}.exe"; Flags: uninsdeletekey
+Root: HKA; Subkey: "Software\Microsoft\Windows\CurrentVersion\App Paths\{#ApplicationName}.exe"; ValueType: string; ValueName: ""; ValueData: "{app}\{#ExeBasename}.exe"; Flags: uninsdeletekey
 ; Remove the "Path" value previously written here; ShellExecute appends it to the launched process PATH, polluting the env. Default value above is enough to resolve `code` from Explorer/Run.
-Root: {#EnvironmentRootKey}; Subkey: "Software\Microsoft\Windows\CurrentVersion\App Paths\{#ApplicationName}.exe"; ValueType: none; ValueName: "Path"; Flags: deletevalue
+Root: HKA; Subkey: "Software\Microsoft\Windows\CurrentVersion\App Paths\{#ApplicationName}.exe"; ValueType: none; ValueName: "Path"; Flags: deletevalue
 
 [Code]
+#include "install-scope.iss"
+
 // Remove a deselected association only when its existing command belongs to this installation.
 function OwnsAssociation(Extension: String): Boolean;
 var
   Command: String;
 begin
-  Result := RegQueryStringValue({#SoftwareClassesRootKey}, 'Software\Classes\{#RegValueName}' + Extension + '\shell\open\command', '', Command)
+  Result := RegQueryStringValue(GetEnvironmentRootKey(), 'Software\Classes\{#RegValueName}' + Extension + '\shell\open\command', '', Command)
     and (CompareText(Command, ExpandConstant('"{app}\{#ExeBasename}.exe" "%1"')) = 0);
 end;
 
@@ -228,43 +213,6 @@ end;
 function IsVersionedUpdate(): Boolean;
 begin
   Result := '{#VersionedResourcesFolder}' <> '';
-end;
-
-// Don't allow installing conflicting architectures
-function InitializeSetup(): Boolean;
-var
-  RegKey: String;
-  ThisArch: String;
-  AltArch: String;
-begin
-  Result := True;
-
-  #if "user" == InstallTarget
-    if not WizardSilent() and IsAdmin() then begin
-      if MsgBox('This User Installer is not meant to be run as an Administrator. If you would like to install {#NameLong} for all users in this system, download the System Installer instead from {#UpdatesUrl}. Are you sure you want to continue?', mbError, MB_OKCANCEL) = IDCANCEL then begin
-        Result := False;
-      end;
-    end;
-  #endif
-
-  #if "user" == InstallTarget
-    #if "arm64" == Arch
-      #define IncompatibleArchRootKey "HKLM32"
-    #else
-      #define IncompatibleArchRootKey "HKLM64"
-    #endif
-
-    if Result and not WizardSilent() then begin
-      RegKey := 'SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\' + copy('{#IncompatibleTargetAppId}', 2, 38) + '_is1';
-
-      if RegKeyExists({#IncompatibleArchRootKey}, RegKey) then begin
-        if MsgBox('{#NameShort} is already installed on this system for all users. We recommend first uninstalling that version before installing this one. Are you sure you want to continue the installation?', mbConfirmation, MB_YESNO) = IDNO then begin
-          Result := False;
-        end;
-      end;
-    end;
-  #endif
-
 end;
 
 function WizardNotSilent(): Boolean;
@@ -422,15 +370,12 @@ begin
     Result := '{#AppMutex}';
 end;
 
-function GetSetupMutex(Value: string): string;
+function GetUpdateMutex(Value: string): string;
 begin
-  // Always create the base setup mutex to prevent multiple installers running.
-  // During background updates, also create a -updating mutex that VS Code checks
-  // to avoid launching while an update is in progress.
   if IsBackgroundUpdate() then
-    Result := '{#AppMutex}setup,{#AppMutex}-updating'
+    Result := '{#AppMutex}-updating'
   else
-    Result := '{#AppMutex}setup';
+    Result := '';
 end;
 
 function GetDestDir(Value: string): string;
@@ -525,13 +470,11 @@ begin
         Exec(ExpandConstant('{app}\{#VersionedResourcesFolder}\tools\inno_updater.exe'), ExpandConstant('"{app}\{#ExeBasename}.exe" ' + BoolToStr(LockFileExists()) + ' "{cm:UpdatingVisualStudioCode}"'), '', SW_SHOW, ewWaitUntilTerminated, UpdateResultCode);
         DeleteFile(ExpandConstant('{app}\updating_version'));
         Log('inno_updater completed successfully');
-        #if "system" == InstallTarget
-          if IsVersionedUpdate() then begin
-            Log('Invoking inno_updater to remove previous installation folder');
-            Exec(ExpandConstant('{app}\{#VersionedResourcesFolder}\tools\inno_updater.exe'), ExpandConstant('"--gc" "{app}\{#ExeBasename}.exe" "{#VersionedResourcesFolder}" "{#ExeBasename}.exe"'), '', SW_SHOW, ewWaitUntilTerminated, UpdateResultCode);
-            Log('inno_updater completed gc successfully');
-          end;
-        #endif
+        if IsAdminInstallMode() and IsVersionedUpdate() then begin
+          Log('Invoking inno_updater to remove previous installation folder');
+          Exec(ExpandConstant('{app}\{#VersionedResourcesFolder}\tools\inno_updater.exe'), ExpandConstant('"--gc" "{app}\{#ExeBasename}.exe" "{#VersionedResourcesFolder}" "{#ExeBasename}.exe"'), '', SW_SHOW, ewWaitUntilTerminated, UpdateResultCode);
+          Log('inno_updater completed gc successfully');
+        end;
       end else begin
         Log('Skipping inno_updater.exe call because OS session is ending or cancel was requested');
       end;
@@ -595,7 +538,7 @@ begin
 #ifdef CopilotShim
   CopilotUninstall();
 #endif
-  if not RegQueryStringValue({#EnvironmentRootKey}, '{#EnvironmentKey}', 'Path', Path)
+  if not RegQueryStringValue(GetEnvironmentRootKey(), GetEnvironmentKey(), 'Path', Path)
   then begin
     exit;
   end;
@@ -611,7 +554,7 @@ begin
       end;
     end;
   end;
-  RegWriteExpandStringValue({#EnvironmentRootKey}, '{#EnvironmentKey}', 'Path', NewPath);
+  RegWriteExpandStringValue(GetEnvironmentRootKey(), GetEnvironmentKey(), 'Path', NewPath);
 end;
 
 #ifdef Debug
@@ -627,9 +570,8 @@ var
 begin
   Permissions := '/grant:r "*S-1-5-18:(OI)(CI)F" /grant:r "*S-1-5-32-544:(OI)(CI)F" /grant:r "*S-1-5-11:(OI)(CI)RX" /grant:r "*S-1-5-32-545:(OI)(CI)RX"';
 
-  #if "user" == InstallTarget
+  if not IsAdminInstallMode() then
     Permissions := Permissions + Format(' /grant:r "*S-1-3-0:(OI)(CI)F" /grant:r "%s:(OI)(CI)F"', [GetUserNameString()]);
-  #endif
 
   Exec(ExpandConstant('{sys}\icacls.exe'), ExpandConstant('"{app}" /inheritancelevel:r ') + Permissions, '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
 end;

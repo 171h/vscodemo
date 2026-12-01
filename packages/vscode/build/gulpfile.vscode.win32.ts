@@ -64,9 +64,6 @@ function buildWin32Setup(arch: string, target: string): task.CallbackTask {
 	}
 
 	return (cb) => {
-		const x64AppId = target === 'system' ? product.win32x64AppId : product.win32x64UserAppId;
-		const arm64AppId = target === 'system' ? product.win32arm64AppId : product.win32arm64UserAppId;
-
 		const sourcePath = buildPath(arch);
 		const outputPath = setupDir(arch, target);
 		fs.mkdirSync(outputPath, { recursive: true });
@@ -77,9 +74,9 @@ function buildWin32Setup(arch: string, target: string): task.CallbackTask {
 		const issPath = path.join(import.meta.dirname, 'win32', 'code.iss');
 		const productJsonRelativePath = path.join(versionedResourcesFolder, 'resources/app/product.json');
 		const originalProductJsonPath = path.join(sourcePath, productJsonRelativePath);
-		const productJsonPath = path.join(outputPath, 'product.json');
+		const userProductJsonPath = path.join(outputPath, 'user-product.json');
+		const systemProductJsonPath = path.join(outputPath, 'system-product.json');
 		const productJson = JSON.parse(fs.readFileSync(originalProductJsonPath, 'utf8'));
-		productJson['target'] = target;
 
 		const definitions: Record<string, unknown> = {
 			NameLong: product.nameLong,
@@ -92,7 +89,7 @@ function buildWin32Setup(arch: string, target: string): task.CallbackTask {
 			Version: pkg.version,
 			RawVersion: process.env.WINDOWS_PRODUCT_VERSION ?? pkg.version.replace(/[-+].*$/, ''),
 			Commit: commit,
-			NameVersion: product.win32NameVersion + (target === 'user' ? ' (User)' : ''),
+			NameVersion: product.win32NameVersion,
 			ExeBasename: product.nameShort,
 			RegValueName: product.win32RegValueName,
 			AppMutex: product.win32MutexName,
@@ -101,8 +98,8 @@ function buildWin32Setup(arch: string, target: string): task.CallbackTask {
 			TunnelApplicationName: product.tunnelApplicationName,
 			ApplicationName: product.applicationName,
 			Arch: arch,
-			AppId: { 'x64': x64AppId, 'arm64': arm64AppId }[arch],
-			IncompatibleTargetAppId: { 'x64': product.win32x64AppId, 'arm64': product.win32arm64AppId }[arch],
+			UserAppId: { 'x64': product.win32x64UserAppId, 'arm64': product.win32arm64UserAppId }[arch],
+			SystemAppId: { 'x64': product.win32x64AppId, 'arm64': product.win32arm64AppId }[arch],
 			AppUserId: product.win32AppUserModelId,
 			ArchitecturesAllowed: { 'x64': 'x64', 'arm64': 'arm64' }[arch],
 			ArchitecturesInstallIn64BitMode: { 'x64': 'x64', 'arm64': 'arm64' }[arch],
@@ -111,7 +108,8 @@ function buildWin32Setup(arch: string, target: string): task.CallbackTask {
 			OutputDir: outputPath,
 			InstallTarget: target,
 			ProductJsonRelativePath: productJsonRelativePath,
-			ProductJsonPath: productJsonPath,
+			UserProductJsonPath: userProductJsonPath,
+			SystemProductJsonPath: systemProductJsonPath,
 			VersionedResourcesFolder: versionedResourcesFolder,
 			Quality: quality
 		};
@@ -123,7 +121,8 @@ function buildWin32Setup(arch: string, target: string): task.CallbackTask {
 			}
 		}
 
-		fs.writeFileSync(productJsonPath, JSON.stringify(productJson, undefined, '\t'));
+		fs.writeFileSync(userProductJsonPath, JSON.stringify({ ...productJson, target: 'user' }, undefined, '\t'));
+		fs.writeFileSync(systemProductJsonPath, JSON.stringify({ ...productJson, target: 'system' }, undefined, '\t'));
 
 		packageInnoSetup(issPath, { definitions }, cb as (err?: Error | null) => void);
 	};

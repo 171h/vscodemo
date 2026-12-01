@@ -76,14 +76,12 @@ var
   CopilotBasicPageBuilt: Boolean;
   CopilotAddRadio: TNewRadioButton;
   CopilotBasicDontAddRadio: TNewRadioButton;
-#if "user" == InstallTarget
   CopilotFullPage: TWizardPage;
   CopilotFullPageBuilt: Boolean;
   CopilotInstallNowRadio: TNewRadioButton;
   CopilotFirstUseRadio: TNewRadioButton;
   CopilotFullDontAddRadio: TNewRadioButton;
   CopilotInstallPage: TDownloadWizardPage;
-#endif
 
   CopilotDecided: Boolean;
   CopilotAction: Integer;
@@ -105,11 +103,7 @@ end;
 
 function CopilotIsUserInstaller(): Boolean;
 begin
-#if "user" == InstallTarget
-  Result := True;
-#else
-  Result := False;
-#endif
+  Result := not IsAdminInstallMode();
 end;
 
 function CopilotShimDir(): String;
@@ -311,7 +305,7 @@ begin
   CopilotInitialized := True;
 
   // Captured before setup rewrites the uninstall key, so these describe the previous installation.
-  CopilotIsExistingInstall := RegKeyExists({#Uninstall64RootKey}, 'SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\' + Copy('{#AppId}', 2, 38) + '_is1');
+  CopilotIsExistingInstall := RegKeyExists(GetEnvironmentRootKey(), UninstallKey(GetInstallAppId('')));
   CopilotPreviousChoice := GetPreviousData('CopilotCliChoice', '');
   CopilotPreviousSource := GetPreviousData('CopilotCliSource', '');
   CopilotSwitchValue := CopilotParseSwitch(ExpandConstant('{param:copilotcli|}'));
@@ -379,7 +373,6 @@ end;
 function CopilotChoiceFromPage(): String;
 begin
   Result := '';
-#if "user" == InstallTarget
   if CopilotPageKind = CopilotPageFull then begin
     if CopilotInstallNowRadio.Checked then
       Result := CopilotChoiceInstall
@@ -389,7 +382,6 @@ begin
       Result := CopilotChoiceNone;
     exit;
   end;
-#endif
   if CopilotPageKind = CopilotPageBasic then begin
     if CopilotAddRadio.Checked then
       Result := CopilotChoiceOnFirstUse
@@ -477,12 +469,10 @@ begin
   if not CopilotExtractShim() then
     exit;
 
-#if "user" == InstallTarget
-  Params := '--vscode-shim probe --scope user';
-#else
-  // The system installer never offers the download, so it only needs local detection.
-  Params := '--vscode-shim probe --scope machine --no-network';
-#endif
+  if CopilotIsUserInstaller() then
+    Params := '--vscode-shim probe --scope user'
+  else
+    Params := '--vscode-shim probe --scope machine --no-network';
   Params := Params + ' --timeout-ms ' + IntToStr(CopilotProbeTimeoutMs) + ' --result-file ' + AddQuotes(CopilotProbeResultFile());
 
   CopilotProbeLaunched := Exec(CopilotTempShimPath(), Params, '', SW_HIDE, ewNoWait, ResultCode);
@@ -734,7 +724,6 @@ begin
   Total := StrToInt64Def(GetIniString('progress', 'total', '0', ProgressFile), 0);
 end;
 
-#if "user" == InstallTarget
 procedure CopilotShowInstallProgress(const Page: TDownloadWizardPage; const Phase: String; const Current, Total: Int64);
 begin
   if Phase = 'installing' then begin
@@ -753,7 +742,6 @@ begin
     Page.SetProgress(0, 0);
   end;
 end;
-#endif
 
 // Runs the shim's install command as the installing user. Never raises; returns True when Copilot CLI is installed.
 function CopilotRunInstall(const ShowProgress: Boolean): Boolean;
@@ -789,9 +777,7 @@ begin
   end;
   Log('Copilot: install started');
 
-  Visible := False;
-#if "user" == InstallTarget
-  Visible := ShowProgress;
+  Visible := ShowProgress and CopilotIsUserInstaller();
   if Visible then begin
     CopilotInstallPage.Show;
     CopilotInstallPage.AbortButton.Visible := True;
@@ -800,7 +786,6 @@ begin
       WizardForm.ActiveControl := CopilotInstallPage.AbortButton;
     CopilotShowInstallProgress(CopilotInstallPage, '', 0, 0);
   end;
-#endif
 
   StartTick := CopilotGetTickCount();
   LastChangeTick := StartTick;
@@ -828,13 +813,11 @@ begin
       end;
 
       if not CancelRequested then begin
-#if "user" == InstallTarget
         if Visible and CopilotInstallPage.AbortedByUser then begin
           Log('Copilot: the user stopped the install');
           CopilotInstallCancelled := True;
           CancelRequested := True;
         end;
-#endif
         if not CancelRequested and (CopilotElapsedMs(LastChangeTick) > CopilotInstallStallTimeoutMs) then begin
           Log('Copilot: the install stopped reporting progress');
           CancelRequested := True;
@@ -852,17 +835,13 @@ begin
         break;
       end;
 
-#if "user" == InstallTarget
       if Visible then
         CopilotShowInstallProgress(CopilotInstallPage, Phase, Current, Total);
-#endif
       Sleep(100);
     end;
   finally
-#if "user" == InstallTarget
     if Visible then
       CopilotInstallPage.Hide;
-#endif
   end;
 
   if not FileExists(ResultFile) then begin
@@ -887,7 +866,7 @@ begin
 
   if CopilotAction = CopilotActionPolicy then begin
     Log('Copilot: Copilot CLI is disabled by policy; removing the copilot command');
-    CopilotRemoveFromPath({#EnvironmentRootKey}, '{#EnvironmentKey}', CopilotShimDir());
+    CopilotRemoveFromPath(GetEnvironmentRootKey(), GetEnvironmentKey(), CopilotShimDir());
     CopilotRemovePublishedShim();
     exit;
   end;
@@ -902,16 +881,16 @@ begin
       SuppressibleMsgBox(FmtMessage(CustomMessage('CopilotCliInstallFailed'), ['{#NameLong}']), mbInformation, MB_OK, IDOK);
     // The shim goes on PATH even when Copilot CLI's installer added its own folder: it runs Copilot CLI, and offers to
     // install it again if Copilot CLI is uninstalled later.
-    CopilotCommandReady := CopilotAddToPath({#EnvironmentRootKey}, '{#EnvironmentKey}', CopilotShimDir()) or Installed;
+    CopilotCommandReady := CopilotAddToPath(GetEnvironmentRootKey(), GetEnvironmentKey(), CopilotShimDir()) or Installed;
   end else if CopilotAction = CopilotActionAdd then
-    CopilotCommandReady := CopilotAddToPath({#EnvironmentRootKey}, '{#EnvironmentKey}', CopilotShimDir())
+    CopilotCommandReady := CopilotAddToPath(GetEnvironmentRootKey(), GetEnvironmentKey(), CopilotShimDir())
   else if CopilotAction = CopilotActionRemove then
-    CopilotRemoveFromPath({#EnvironmentRootKey}, '{#EnvironmentKey}', CopilotShimDir());
+    CopilotRemoveFromPath(GetEnvironmentRootKey(), GetEnvironmentKey(), CopilotShimDir());
 end;
 
 procedure CopilotUninstall();
 begin
-  CopilotRemoveFromPath({#EnvironmentRootKey}, '{#EnvironmentKey}', CopilotShimDir());
+  CopilotRemoveFromPath(GetEnvironmentRootKey(), GetEnvironmentKey(), CopilotShimDir());
 end;
 
 // Wizard pages
@@ -987,19 +966,18 @@ begin
   CopilotBasicPageBuilt := True;
 
   Top := 0;
-#if "user" == InstallTarget
-  CopilotAddText(CopilotBasicPage, Top, 0, CustomMessage('CopilotCliPromptBasic'), 12);
-  CopilotAddRadio := CopilotAddOption(CopilotBasicPage, Top, CustomMessage('CopilotCliAdd'), CustomMessage('CopilotCliAddDescription'));
-  CopilotBasicDontAddRadio := CopilotAddOption(CopilotBasicPage, Top, CustomMessage('CopilotCliDontAdd'), FmtMessage(CustomMessage('CopilotCliDontAddDescription'), ['{#NameLong}']));
-#else
-  CopilotAddText(CopilotBasicPage, Top, 0, CustomMessage('CopilotCliPromptAllUsers'), 12);
-  CopilotAddRadio := CopilotAddOption(CopilotBasicPage, Top, CustomMessage('CopilotCliAddAllUsers'), CustomMessage('CopilotCliAddAllUsersDescription'));
-  CopilotBasicDontAddRadio := CopilotAddOption(CopilotBasicPage, Top, CustomMessage('CopilotCliDontAdd'), FmtMessage(CustomMessage('CopilotCliDontAddAllUsersDescription'), ['{#NameLong}']));
-#endif
+  if CopilotIsUserInstaller() then begin
+    CopilotAddText(CopilotBasicPage, Top, 0, CustomMessage('CopilotCliPromptBasic'), 12);
+    CopilotAddRadio := CopilotAddOption(CopilotBasicPage, Top, CustomMessage('CopilotCliAdd'), CustomMessage('CopilotCliAddDescription'));
+    CopilotBasicDontAddRadio := CopilotAddOption(CopilotBasicPage, Top, CustomMessage('CopilotCliDontAdd'), FmtMessage(CustomMessage('CopilotCliDontAddDescription'), ['{#NameLong}']));
+  end else begin
+    CopilotAddText(CopilotBasicPage, Top, 0, CustomMessage('CopilotCliPromptAllUsers'), 12);
+    CopilotAddRadio := CopilotAddOption(CopilotBasicPage, Top, CustomMessage('CopilotCliAddAllUsers'), CustomMessage('CopilotCliAddAllUsersDescription'));
+    CopilotBasicDontAddRadio := CopilotAddOption(CopilotBasicPage, Top, CustomMessage('CopilotCliDontAdd'), FmtMessage(CustomMessage('CopilotCliDontAddAllUsersDescription'), ['{#NameLong}']));
+  end;
   CopilotAddFooter(CopilotBasicPage, Top);
 end;
 
-#if "user" == InstallTarget
 procedure CopilotBuildFullPage();
 var
   Top: Integer;
@@ -1021,7 +999,6 @@ begin
   CopilotFullDontAddRadio := CopilotAddOption(CopilotFullPage, Top, CustomMessage('CopilotCliDontAdd'), FmtMessage(CustomMessage('CopilotCliDontAddDescription'), ['{#NameLong}']));
   CopilotAddFooter(CopilotFullPage, Top);
 end;
-#endif
 
 function CopilotDecidePageKind(): Integer;
 begin
@@ -1048,11 +1025,9 @@ begin
   if CopilotPageKind = CopilotPageNone then
     exit;
 
-#if "user" == InstallTarget
   if CopilotPageKind = CopilotPageFull then
     CopilotBuildFullPage()
   else
-#endif
     CopilotBuildBasicPage();
 
   if CopilotDefaultsApplied then
@@ -1060,14 +1035,12 @@ begin
   CopilotDefaultsApplied := True;
 
   Choice := CopilotSelectDefault(CopilotSwitchValue, CopilotPreviousChoice, CopilotPageKind = CopilotPageFull);
-#if "user" == InstallTarget
   if CopilotPageKind = CopilotPageFull then begin
     CopilotInstallNowRadio.Checked := Choice = CopilotChoiceInstall;
     CopilotFirstUseRadio.Checked := Choice = CopilotChoiceOnFirstUse;
     CopilotFullDontAddRadio.Checked := Choice = CopilotChoiceNone;
     exit;
   end;
-#endif
   CopilotAddRadio.Checked := Choice <> CopilotChoiceNone;
   CopilotBasicDontAddRadio.Checked := Choice = CopilotChoiceNone;
 end;
@@ -1103,13 +1076,12 @@ end;
 procedure CopilotInitializeWizard();
 begin
   CopilotInitialize();
-#if "user" == InstallTarget
-  CopilotFullPage := CreateCustomPage(wpSelectTasks, CustomMessage('CopilotCliPageCaption'), CustomMessage('CopilotCliPageDescription'));
-  CopilotBasicPage := CreateCustomPage(CopilotFullPage.ID, CustomMessage('CopilotCliPageCaption'), CustomMessage('CopilotCliPageDescription'));
-  CopilotInstallPage := CreateDownloadPage(CustomMessage('CopilotCliInstallingCaption'), CustomMessage('CopilotCliInstallingDescription'), nil);
-#else
+  if CopilotIsUserInstaller() then begin
+    CopilotFullPage := CreateCustomPage(wpSelectTasks, CustomMessage('CopilotCliPageCaption'), CustomMessage('CopilotCliPageDescription'));
+    CopilotBasicPage := CreateCustomPage(CopilotFullPage.ID, CustomMessage('CopilotCliPageCaption'), CustomMessage('CopilotCliPageDescription'));
+    CopilotInstallPage := CreateDownloadPage(CustomMessage('CopilotCliInstallingCaption'), CustomMessage('CopilotCliInstallingDescription'), nil);
+  end else
   CopilotBasicPage := CreateCustomPage(wpSelectTasks, CustomMessage('CopilotCliPageCaption'), CustomMessage('CopilotCliPageDescription'));
-#endif
 end;
 
 <event('NextButtonClick')>
@@ -1149,10 +1121,10 @@ end;
 function CopilotShouldSkipPage(PageID: Integer): Boolean;
 begin
   Result := False;
-#if "user" == InstallTarget
-  if PageID = CopilotFullPage.ID then
-    Result := CopilotPageKind <> CopilotPageFull;
-#endif
+  if CopilotFullPage <> nil then begin
+    if PageID = CopilotFullPage.ID then
+      Result := CopilotPageKind <> CopilotPageFull;
+  end;
   if PageID = CopilotBasicPage.ID then
     Result := CopilotPageKind <> CopilotPageBasic;
 end;
