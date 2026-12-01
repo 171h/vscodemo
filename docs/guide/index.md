@@ -94,7 +94,7 @@ pnpm build:assets
 | Linux | x64、ARM64、PPC64LE、RISC-V 64 和 LoongArch 64 桌面；另有 ARMHF 和 s390x 远程宿主 |
 | Alpine | x64、ARM64 远程宿主和 Web 宿主 |
 
-Windows EXE 安装器在「选择目标位置」页提供当前用户和所有用户两种范围。切换范围会重新打开该页，为所有用户安装需要管理员权限。自动部署可用 `/CURRENTUSER` 或 `/ALLUSERS` 指定范围。「选择附加任务」页可以按扩展名注册文件关联，包括 CloudSolve 的 `.vsys` 工程文件。静默安装可通过 `/TASKS="associatewithfiles\ext_vsys"` 仅选中该类型，或通过 `/TASKS="*associatewithfiles"` 选中全部支持类型。
+Windows EXE 安装器在「选择目标位置」页提供当前用户和所有用户两种范围。选择范围时路径框会立即更新。单击「下一步」后，安装器按所选范围重新打开该页，为所有用户安装需要管理员权限。自动部署可用 `/CURRENTUSER` 或 `/ALLUSERS` 指定范围。「选择附加任务」页将文件类型复选框横向排列，宽度不足时换行。当前支持 CloudSolve 工程文件 `.vsys` 和 Markdown 文件 `.md`。添加文件类型时，编辑 `packages/vscode/build/win32/file-associations/types.iss`，每行指定任务 ID、扩展名、类型名称和图标。静默安装可通过 `/TASKS="associatewithfiles\ext_vsys"` 仅选中该类型，或通过 `/TASKS="*associatewithfiles"` 选中全部支持类型。
 
 发行任务还生成 x64、ARM64 的 AppImage 和源代码归档。发布前检查锁定版 VSCodium 的 60 个 GitHub Release 资产及 120 个校验文件。发行流程见[发布记录](../changelog/index.md)。
 

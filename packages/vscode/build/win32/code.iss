@@ -141,6 +141,7 @@ Root: HKA; Subkey: "Software\Microsoft\Windows\CurrentVersion\App Paths\{#Applic
 
 [Code]
 #include "install-scope.iss"
+#include "additional-tasks.iss"
 
 // Remove a deselected association only when its existing command belongs to this installation.
 function OwnsAssociation(Extension: String): Boolean;
