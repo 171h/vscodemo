@@ -8,6 +8,8 @@ var
   RestartingForScope: Boolean;
   OriginalNextButtonClick: TNotifyEvent;
   ScopeHintLabel: TNewStaticText;
+  ActiveScopeDirectory: String;
+  PreviewingOtherScope: Boolean;
   SetupMutexHandle: THandle;
 
 function CreateScopeMutex(Attributes: LongWord; InitialOwner: Boolean; Name: String): THandle;
@@ -101,13 +103,43 @@ begin
     Confirm := False;
 end;
 
-procedure InstallScopeChanged(Sender: TObject);
+function ScopeDirectoryPreview(AllUsers: Boolean): String;
+var
+  RootKey: Integer;
+  AppId: String;
+  DefaultDir: String;
 begin
-  if AllUsersRadio = nil then
+  if AllUsers then begin
+    RootKey := HKLM64;
+    AppId := ExpandConstant('{#SystemAppId}');
+    DefaultDir := '{commonpf}\{#DirName}';
+  end else begin
+    RootKey := HKCU64;
+    AppId := ExpandConstant('{#UserAppId}');
+    DefaultDir := '{userpf}\{#DirName}';
+  end;
+  if not RegQueryStringValue(RootKey, UninstallKey(AppId), 'InstallLocation', Result) or (Result = '') then
+    Result := ExpandConstant(DefaultDir);
+end;
+
+procedure InstallScopeChanged(Sender: TObject);
+var
+  OtherScopeSelected: Boolean;
+begin
+  OtherScopeSelected := AllUsersRadio.Checked <> IsAdminInstallMode();
+  if OtherScopeSelected = PreviewingOtherScope then
     exit;
-  WizardForm.DirEdit.Enabled := AllUsersRadio.Checked = IsAdminInstallMode();
-  WizardForm.DirBrowseButton.Enabled := WizardForm.DirEdit.Enabled;
-  ScopeHintLabel.Visible := not WizardForm.DirEdit.Enabled;
+
+  if OtherScopeSelected then begin
+    ActiveScopeDirectory := WizardForm.DirEdit.Text;
+    WizardForm.DirEdit.Text := ScopeDirectoryPreview(AllUsersRadio.Checked);
+  end else
+    WizardForm.DirEdit.Text := ActiveScopeDirectory;
+
+  PreviewingOtherScope := OtherScopeSelected;
+  WizardForm.DirEdit.ReadOnly := OtherScopeSelected;
+  WizardForm.DirBrowseButton.Enabled := not OtherScopeSelected;
+  ScopeHintLabel.Visible := OtherScopeSelected;
 end;
 
 procedure InstallScopeNextButtonClick(Sender: TObject);
