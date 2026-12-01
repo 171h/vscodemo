@@ -91,7 +91,7 @@ end;
 
 function ShouldSkipPage(PageID: Integer): Boolean;
 begin
-  Result := ((PageID = wpWelcome) or (PageID = wpLicense))
+  Result := ((PageID = wpWelcome) or (PageID = wpInfoBefore))
     and (ExpandConstant('{param:installscoperestart|0}') = '1');
 end;
 

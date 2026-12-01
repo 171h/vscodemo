@@ -1091,7 +1091,7 @@ begin
   if WizardSilent() then
     exit;
 
-  if CurPageID = wpLicense then
+  if CurPageID = wpInfoBefore then
     CopilotStartProbe()
   else if CurPageID = wpSelectTasks then begin
     CopilotWaitForProbe();

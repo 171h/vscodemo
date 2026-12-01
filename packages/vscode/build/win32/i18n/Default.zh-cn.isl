@@ -131,7 +131,7 @@ LicenseAccepted=我同意此协议(&A)
 LicenseNotAccepted=我不同意此协议(&D)
 
 ; *** “信息”向导页
-WizardInfoBefore=信息
+WizardInfoBefore=安装前须知
 InfoBeforeLabel=请在继续安装前阅读下列重要信息。
 InfoBeforeClickLabel=如果您想继续安装，单击“下一步”。
 WizardInfoAfter=信息

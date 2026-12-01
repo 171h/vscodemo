@@ -1,5 +1,5 @@
 [Setup]
-LicenseFile={#RepoDir}\build\win32\setup-license.txt
+InfoBeforeFile={#RepoDir}\build\win32\setup-information.txt
 AppId={code:GetInstallAppId}
 AppName={#NameLong}
 AppVerName={code:GetInstallNameVersion}
