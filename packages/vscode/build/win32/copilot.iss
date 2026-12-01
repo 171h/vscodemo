@@ -346,7 +346,7 @@ end;
 
 // Decides what a run without the page does: a silent install, a silent reinstall, a background update, or an
 // interactive install that skipped the page.
-function CopilotDecideWithoutPage(const Switch: String; const IsExistingInstall: Boolean; const PreviousChoice, PreviousSource: String; const IsUserInstaller, IsElevated, AddToPathSelected: Boolean; var Choice, Source: String): Integer;
+function CopilotDecideWithoutPage(const Switch: String; const IsExistingInstall: Boolean; const PreviousChoice, PreviousSource: String; const IsUserInstaller, IsElevated: Boolean; var Choice, Source: String): Integer;
 begin
   if Switch = CopilotChoiceInstall then begin
     Source := 'switch';
@@ -369,12 +369,6 @@ begin
     Result := CopilotActionKeep;
     Choice := PreviousChoice;
     Source := PreviousSource;
-  end else if AddToPathSelected then begin
-    // Otherwise `copilot` follows `code`: it's added when the Add to PATH task is selected, including once for existing
-    // installs that predate the shim. The choice is then remembered.
-    Result := CopilotActionAdd;
-    Choice := CopilotChoiceOnFirstUse;
-    Source := 'addtopath';
   end else begin
     Result := CopilotActionKeep;
     Choice := '';
@@ -437,7 +431,7 @@ begin
     CopilotSource := 'page';
   end else
     CopilotAction := CopilotDecideWithoutPage(CopilotSwitchValue, CopilotIsExistingInstall, CopilotPreviousChoice, CopilotPreviousSource,
-      CopilotIsUserInstaller(), IsAdmin(), WizardIsTaskSelected('addtopath'), CopilotChoice, CopilotSource);
+      CopilotIsUserInstaller(), IsAdmin(), CopilotChoice, CopilotSource);
 
   Log(Format('Copilot: action=%d, choice=%s, source=%s', [CopilotAction, CopilotChoice, CopilotSource]));
 end;
