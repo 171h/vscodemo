@@ -47,7 +47,7 @@ GitHub 认证扩展源码位于 `packages/vscode/extensions/github-authenticatio
 | 编译与检查 | `pnpm dev:compile`、`pnpm dev:build-fast`、`pnpm dev:build-extensions`、`pnpm dev:transpile`、`pnpm dev:typecheck`、`pnpm dev:compile-web` |
 | 构建工具 | `pnpm dev:electron`、`pnpm dev:gulp <任务>` |
 | 构建 | `pnpm build`、`pnpm build:prepare`、`pnpm build:assets` |
-| 测试 | `pnpm test`、`pnpm test:node`、`pnpm test:browser`、`pnpm test:browser-no-install`、`pnpm test:extension`、`pnpm test:build-scripts`、`pnpm test:smoke` |
+| 测试 | `pnpm test`、`pnpm test:installer`、`pnpm test:node`、`pnpm test:browser`、`pnpm test:browser-no-install`、`pnpm test:extension`、`pnpm test:build-scripts`、`pnpm test:smoke` |
 | 静态检查 | `pnpm check:eslint`、`pnpm check:stylelint`、`pnpm check:hygiene` |
 | 发布 | `pnpm release` |
 | 文档 | `pnpm docs:dev`、`pnpm docs:build`、`pnpm docs:preview` |
@@ -57,6 +57,8 @@ GitHub 认证扩展源码位于 `packages/vscode/extensions/github-authenticatio
 ## 测试
 
 `pnpm test` 运行仓库构建工具测试，`pnpm docs:build` 验证文档。编译宿主后，在 `packages/vscode` 使用 `scripts/test.sh` 或 `scripts\test.bat` 运行 Electron 测试。可用 `--runGlob '**/test/browser/parts/ribbon/*.test.js'` 选择 Ribbon 浏览器用例。开发宿主中的人工验证见[实现记录](../implementation/index.md)。
+
+在 Windows 上，生成安装包后运行 `pnpm test:installer`，即可打开安装向导并手动检查各页面。命令从本工作树的发行目录和 Inno Setup 构建目录中查找与当前 Node.js 架构匹配的安装包，优先选择当前用户安装包。也可以指定其他位置的安装包，例如 `pnpm test:installer "D:/安装包/VSCodemoSetup-x64.exe"`。命令会等待向导关闭，并显示非零退出码。
 
 ## 持续集成
 
